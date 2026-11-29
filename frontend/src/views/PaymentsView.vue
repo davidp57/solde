@@ -4,7 +4,16 @@
       :eyebrow="t('ui.page.collection_eyebrow')"
       :title="t('payments.title')"
       :subtitle="t('payments.subtitle')"
-    />
+    >
+      <template #actions>
+        <Button
+          data-testid="payments-new"
+          :label="t('payments.new')"
+          icon="pi pi-plus"
+          @click="paymentWizardVisible = true"
+        />
+      </template>
+    </AppPageHeader>
 
     <section class="app-stat-grid">
       <AppStatCard
@@ -97,7 +106,13 @@
             </div>
             <div class="app-mobile-card-row" v-if="data.invoice_number">
               <span class="app-mobile-card-label">{{ t('payments.invoice') }} :</span>
-              <span class="app-mobile-card-value">{{ data.invoice_number }}</span>
+              <RouterLink
+                v-if="invoiceRoute(data)"
+                :to="invoiceRoute(data)!"
+                class="app-mobile-card-value payments-invoice-link"
+                data-testid="payment-invoice-link"
+              >{{ data.invoice_number }}</RouterLink>
+              <span v-else class="app-mobile-card-value">{{ data.invoice_number }}</span>
             </div>
             <div class="app-mobile-card-row">
               <Tag :value="t(`payments.methods.${data.method}`)" />
@@ -206,7 +221,15 @@
           :show-filter-match-modes="false"
           :show-add-button="false"
         >
-          <template #body="{ data }">{{ data.invoice_number ?? '' }}</template>
+          <template #body="{ data }">
+            <RouterLink
+              v-if="invoiceRoute(data)"
+              :to="invoiceRoute(data)!"
+              class="payments-invoice-link"
+              data-testid="payment-invoice-link"
+            >{{ data.invoice_number }}</RouterLink>
+            <template v-else>{{ data.invoice_number ?? '' }}</template>
+          </template>
           <template #filter="{ filterModel }">
             <InputText v-model="filterModel.value" :placeholder="t('payments.invoice')" />
           </template>
@@ -376,6 +399,7 @@
         />
       </template>
     </Dialog>
+    <QuickPaymentWizard v-model:visible="paymentWizardVisible" @saved="loadPayments" />
   </AppPage>
 </template>
 
@@ -392,7 +416,7 @@ import Tag from 'primevue/tag'
 import ToggleButton from 'primevue/togglebutton'
 import { useToast } from 'primevue/usetoast'
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { getErrorDetail } from '@/utils/errorUtils'
 import {
@@ -416,10 +440,12 @@ import AppStatCard from '@/components/ui/AppStatCard.vue'
 import AppRowActions, { type RowAction } from '@/components/ui/AppRowActions.vue'
 import AppTableSkeleton from '@/components/ui/AppTableSkeleton.vue'
 import AppMobileCardList from '@/components/ui/AppMobileCardList.vue'
+import QuickPaymentWizard from '@/components/QuickPaymentWizard.vue'
 import { useFiscalYearStore } from '@/stores/fiscalYear'
 import AppListLimitBanner from '@/components/ui/AppListLimitBanner.vue'
 import { useListLimitStore } from '@/stores/listLimit'
 import { formatDisplayDate } from '@/utils/format'
+import { countCheques } from '@/utils/cheques'
 import { collectActiveFilterLabels } from '../composables/activeFilterLabels'
 import { useBreakpoints } from '../composables/useBreakpoints'
 import { useTableExport, type ExportColumn } from '@/composables/useTableExport'
@@ -434,6 +460,7 @@ import {
 const { t } = useI18n()
 const { isMobile } = useBreakpoints()
 const route = useRoute()
+const router = useRouter()
 const toast = useToast()
 const fiscalYearStore = useFiscalYearStore()
 const limitStore = useListLimitStore()
@@ -461,6 +488,7 @@ const undepositedOnly = ref(false)
 // (or outside every year) are otherwise invisible here.
 const showAllHistory = ref(false)
 
+const paymentWizardVisible = ref(false)
 const dialogVisible = ref(false)
 const editingPayment = ref<Payment | null>(null)
 const cancelDialogVisible = ref(false)
@@ -512,8 +540,9 @@ const totalAmount = computed(() =>
 const averageAmount = computed(() =>
   filtered.value.length ? totalAmount.value / filtered.value.length : 0,
 )
-const chequesToDepositCount = computed(
-  () => filtered.value.filter((p) => p.method === 'cheque' && !p.deposited && !p.in_deposit).length,
+// One cheque may settle several invoices: count cheques, not payments.
+const chequesToDepositCount = computed(() =>
+  countCheques(filtered.value.filter((p) => p.method === 'cheque' && !p.deposited && !p.in_deposit)),
 )
 const chequesToDepositAmount = computed(() =>
   filtered.value
@@ -573,17 +602,39 @@ function paymentPrimaryAction(payment: Payment): RowAction {
   }
 }
 
-// Cancelling destroys the payment and its accounting entries — admins only.
+/**
+ * Where the payment's invoice opens, or null when the invoice is unknown.
+ *
+ * The invoice views open the invoice named by `?invoiceId=` and then drop the parameter.
+ */
+function invoiceRoute(payment: Payment): RouteLocationRaw | null {
+  if (!payment.invoice_id || !payment.invoice_type) return null
+  return {
+    name: payment.invoice_type === 'client' ? 'invoices-client' : 'invoices-supplier',
+    query: { invoiceId: String(payment.invoice_id) },
+  }
+}
+
 function paymentMenuItems(payment: Payment): MenuItem[] {
-  if (!authStore.isAdmin) return []
-  return [
-    {
+  const items: MenuItem[] = []
+  const target = invoiceRoute(payment)
+  if (target) {
+    items.push({
+      label: t('payments.view_invoice'),
+      icon: 'pi pi-file',
+      command: () => void router.push(target),
+    })
+  }
+  // Cancelling destroys the payment and its accounting entries — admins only.
+  if (authStore.isAdmin) {
+    items.push({
       label: t('payments.cancel_action'),
       icon: 'pi pi-trash',
       class: 'app-row-actions-danger',
       command: () => openCancelDialog(payment),
-    },
-  ]
+    })
+  }
+  return items
 }
 
 async function openCancelDialog(payment: Payment): Promise<void> {
@@ -752,12 +803,22 @@ onMounted(async () => {
     undepositedOnly.value = true
   }
   await loadPayments()
+  if (route.query.create === '1') {
+    paymentWizardVisible.value = true
+    void router.replace({ name: 'payments', query: { ...route.query, create: undefined } })
+  }
 })
 </script>
 
 <style scoped>
 .payments-table__actions {
   width: 8rem;
+}
+
+.payments-invoice-link {
+  color: var(--p-primary-color);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .payments-status--transit {

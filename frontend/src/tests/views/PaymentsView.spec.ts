@@ -83,9 +83,29 @@ vi.mock('../../stores/listLimit', () => ({
   useListLimitStore: () => limitStoreMock,
 }))
 
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: {} }),
-}))
+const routeMock: { query: Record<string, string | undefined> } = { query: {} }
+const routerReplace = vi.fn()
+const routerPush = vi.fn()
+
+vi.mock('vue-router', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    useRoute: () => routeMock,
+    useRouter: () => ({ replace: routerReplace, push: routerPush }),
+    // Renders the target as data so a test can read where the link leads.
+    RouterLink: defineComponent({
+      props: { to: { type: Object, required: true } },
+      setup(props, { attrs, slots }) {
+        return () =>
+          h(
+            'a',
+            { 'data-testid': attrs['data-testid'], 'data-to': JSON.stringify(props.to) },
+            slots.default?.(),
+          )
+      },
+    }),
+  }
+})
 
 import PaymentsView from '../../views/PaymentsView.vue'
 import {
@@ -271,6 +291,19 @@ const DialogStub = defineComponent({
   template: '<div v-if="visible"><h2>{{ header }}</h2><slot /><slot name="footer" /></div>',
 })
 
+const PageHeaderStub = defineComponent({
+  template: '<div><slot /><slot name="actions" /></div>',
+})
+
+// Stands in for the dashboard's payment wizard: shows whether it is open and
+// lets a test fire the `saved` event the real wizard emits after a payment.
+const QuickPaymentWizardStub = defineComponent({
+  props: { visible: { type: Boolean, default: false } },
+  emits: ['update:visible', 'saved'],
+  template:
+    '<div v-if="visible" data-testid="quick-payment-wizard"><button data-testid="wizard-fire-saved" @click="$emit(\'saved\')" /></div>',
+})
+
 const CurrentRowKey = Symbol('current-row')
 
 const DataTableRowStub = defineComponent({
@@ -323,7 +356,8 @@ function mountView() {
     global: {
       stubs: {
         AppPage: ContainerStub,
-        AppPageHeader: ContainerStub,
+        AppPageHeader: PageHeaderStub,
+        QuickPaymentWizard: QuickPaymentWizardStub,
         AppPanel: ContainerStub,
         AppStatCard: ContainerStub,
         AppRowActions: AppRowActionsStub,
@@ -353,6 +387,55 @@ describe('PaymentsView', () => {
     mockCancelPreview.mockResolvedValue({ ...cancelPreviewFixture })
     mockCancelPayment.mockResolvedValue(undefined)
     authStoreMock.isAdmin = true
+    routeMock.query = {}
+  })
+
+  it('offers a "new payment" button that opens the payment wizard', async () => {
+    const wrapper = mountView()
+    await flushView()
+
+    const newButton = wrapper.find('[data-testid="payments-new"]')
+    expect(newButton.exists()).toBe(true)
+    expect(newButton.text()).toBe('payments.new')
+    expect(wrapper.find('[data-testid="quick-payment-wizard"]').exists()).toBe(false)
+
+    await newButton.trigger('click')
+
+    expect(wrapper.find('[data-testid="quick-payment-wizard"]').exists()).toBe(true)
+  })
+
+  it('opens the payment wizard on ?create=1 and drops the parameter', async () => {
+    routeMock.query = { create: '1', undeposited: '1' }
+
+    const wrapper = mountView()
+    await flushView()
+    await flushView()
+
+    expect(wrapper.find('[data-testid="quick-payment-wizard"]').exists()).toBe(true)
+    expect(routerReplace).toHaveBeenCalledWith({
+      name: 'payments',
+      query: { undeposited: '1', create: undefined },
+    })
+  })
+
+  it('does not open the payment wizard without ?create=1', async () => {
+    const wrapper = mountView()
+    await flushView()
+
+    expect(wrapper.find('[data-testid="quick-payment-wizard"]').exists()).toBe(false)
+    expect(routerReplace).not.toHaveBeenCalled()
+  })
+
+  it('reloads the payment list once the wizard has recorded a payment', async () => {
+    const wrapper = mountView()
+    await flushView()
+    await wrapper.find('[data-testid="payments-new"]').trigger('click')
+    expect(mockListPaymentsWithCount).toHaveBeenCalledTimes(1)
+
+    await wrapper.find('[data-testid="wizard-fire-saved"]').trigger('click')
+    await flushView()
+
+    expect(mockListPaymentsWithCount).toHaveBeenCalledTimes(2)
   })
 
   it('displays the payment reference in the table', async () => {
@@ -383,6 +466,83 @@ describe('PaymentsView', () => {
 
     expect(wrapper.text()).toContain('VIR MME JAECK DIE')
     expect(wrapper.text()).toContain('2025-0142')
+  })
+
+  it('links a client invoice number to the client invoice', async () => {
+    const wrapper = mountView()
+    await flushView()
+
+    const link = wrapper.get('[data-testid="payment-invoice-link"]')
+    expect(link.text()).toBe('2025-0142')
+    expect(JSON.parse(link.attributes('data-to') ?? '')).toEqual({
+      name: 'invoices-client',
+      query: { invoiceId: '10' },
+    })
+  })
+
+  it('links a supplier invoice number to the supplier invoice', async () => {
+    mockListPaymentsWithCount.mockResolvedValue({
+      items: [{ ...paymentFixture, invoice_id: 33, invoice_number: 'FF-2025-007', invoice_type: 'fournisseur' }],
+      total: 1,
+    })
+
+    const wrapper = mountView()
+    await flushView()
+
+    const link = wrapper.get('[data-testid="payment-invoice-link"]')
+    expect(link.text()).toBe('FF-2025-007')
+    expect(JSON.parse(link.attributes('data-to') ?? '')).toEqual({
+      name: 'invoices-supplier',
+      query: { invoiceId: '33' },
+    })
+  })
+
+  it('shows no invoice link nor menu entry for a payment without a known invoice', async () => {
+    mockListPaymentsWithCount.mockResolvedValue({
+      items: [{ ...paymentFixture, invoice_number: null, invoice_type: null }],
+      total: 1,
+    })
+
+    const wrapper = mountView()
+    await flushView()
+
+    expect(wrapper.find('[data-testid="payment-invoice-link"]').exists()).toBe(false)
+    expect(wrapper.find('[title="payments.view_invoice"]').exists()).toBe(false)
+  })
+
+  it('offers "view invoice" in the row menu, also to non-admin users', async () => {
+    authStoreMock.isAdmin = false
+
+    const wrapper = mountView()
+    await flushView()
+
+    await wrapper.get('[title="payments.view_invoice"]').trigger('click')
+
+    expect(routerPush).toHaveBeenCalledWith({
+      name: 'invoices-client',
+      query: { invoiceId: '10' },
+    })
+    expect(wrapper.find('[title="payments.cancel_action"]').exists()).toBe(false)
+  })
+
+  it('links the invoice number on the mobile card too', async () => {
+    const matchMedia = window.matchMedia
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+    try {
+      const wrapper = mountView()
+      await flushView()
+
+      const link = wrapper.get('[data-testid="payment-invoice-link"]')
+      expect(link.text()).toBe('2025-0142')
+      expect(wrapper.find('.data-row').exists()).toBe(false)
+    } finally {
+      window.matchMedia = matchMedia
+    }
   })
 
   it('leaves the reference column empty when there is no reference', async () => {

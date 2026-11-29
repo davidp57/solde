@@ -65,8 +65,10 @@ vi.mock('../../stores/listLimit', () => ({
 
 const replaceMock = vi.fn()
 
+const routeMock: { query: Record<string, string | undefined> } = { query: {} }
+
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: {} }),
+  useRoute: () => routeMock,
   useRouter: () => ({ replace: replaceMock }),
 }))
 
@@ -77,6 +79,7 @@ vi.mock('../../api/contacts', () => ({
 vi.mock('../../api/invoices', () => ({
   listInvoicesApi: vi.fn(),
   listInvoicesWithCountApi: vi.fn(),
+  getInvoiceApi: vi.fn(),
   deleteInvoiceApi: vi.fn(),
   duplicateInvoiceApi: vi.fn(),
   downloadInvoicePdfApi: vi.fn(() => Promise.resolve(new Blob(['%PDF'], { type: 'application/pdf' }))),
@@ -91,13 +94,14 @@ vi.mock('../../api/payments', () => ({
 
 import ClientInvoicesView from '../../views/ClientInvoicesView.vue'
 import { listContactsApi } from '../../api/contacts'
-import { deleteInvoiceApi, listInvoicesApi, listInvoicesWithCountApi } from '../../api/invoices'
+import { deleteInvoiceApi, getInvoiceApi, listInvoicesApi, listInvoicesWithCountApi } from '../../api/invoices'
 import { createPayment, listPayments } from '../../api/payments'
 
 const mockListContactsApi = vi.mocked(listContactsApi)
 const mockDeleteInvoiceApi = vi.mocked(deleteInvoiceApi)
 const mockListInvoicesApi = vi.mocked(listInvoicesApi)
 const mockListInvoicesWithCountApi = vi.mocked(listInvoicesWithCountApi)
+const mockGetInvoiceApi = vi.mocked(getInvoiceApi)
 const mockListPayments = vi.mocked(listPayments)
 const mockCreatePayment = vi.mocked(createPayment)
 
@@ -595,5 +599,30 @@ describe('ClientInvoicesView — history dialog navigation', () => {
 
     expect(wrapper.text()).toContain('2026-0999')
     expect(mockListInvoicesWithCountApi).not.toHaveBeenCalled()
+  })
+})
+
+describe('ClientInvoicesView — ?invoiceId= deep link', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    routeMock.query = {}
+    mockListContactsApi.mockResolvedValue([])
+    mockListInvoicesWithCountApi.mockResolvedValue({ items: [invoiceFixture], total: 1 } as never)
+    mockListInvoicesApi.mockResolvedValue([invoiceFixture] as never)
+  })
+
+  it('fetches and opens an invoice that is not in the loaded list', async () => {
+    // A payment of the next fiscal year can settle an invoice of the previous one.
+    const outside = { ...invoiceFixture, id: 77, number: 'F-2024-077', date: '2024-12-20' }
+    mockGetInvoiceApi.mockResolvedValue(outside as never)
+    routeMock.query = { invoiceId: '77' }
+
+    const wrapper = mountView()
+    await flushView()
+    await flushView()
+
+    expect(mockGetInvoiceApi).toHaveBeenCalledWith(77)
+    expect(wrapper.text()).toContain('invoices.edit — F-2024-077')
+    expect(replaceMock).toHaveBeenCalledWith({ name: 'invoices-client', query: {} })
   })
 })

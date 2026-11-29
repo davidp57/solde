@@ -117,7 +117,7 @@ CHECKLIST_STEPS: tuple[ChecklistStep, ...] = (
         "check_backup",
         ChecklistBlock.CLOSING,
         signal=ChecklistSignal.LAST_BACKUP,
-        route="settings",
+        route="system",
     ),
 )
 

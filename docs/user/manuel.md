@@ -305,14 +305,19 @@ Le format de numérotation est configurable par l'administrateur (ex. `2026-001`
 
 **Paiements** → liste des paiements reçus, filtrés par exercice.
 
+Le numéro de facture de chaque paiement est un lien : un clic ouvre la facture, même si elle date de l'exercice précédent.
+Le menu **⋯** de la ligne propose aussi **Voir la facture**.
+
 ### Encoder un paiement
 
+Le bouton **Nouveau paiement**, en haut de l'écran **Paiements** (sur ordinateur comme sur téléphone), ouvre le même assistant que la tuile **Encoder un paiement** du tableau de bord.
+
 1. Cliquer sur **Nouveau paiement**.
-2. Sélectionner le **contact** (optionnel si la facture est connue).
-3. Saisir le **montant** et la **date**.
-4. Optionnel : lier le paiement à une ou plusieurs factures existantes (section **Factures liées**). Si non lié, la facture reste au statut *Validée*.
-5. Saisir la référence (numéro de virement, de chèque, etc.).
-6. Cliquer sur **Enregistrer**.
+2. Choisir la **facture** réglée dans la liste des factures client impayées (bouton **Choisir**).
+3. Saisir la **date**, le **montant** et le **mode** (chèque ou espèces), puis le numéro de chèque, la référence et les notes si besoin.
+4. Cliquer sur **Enregistrer**. Le paiement apparaît aussitôt dans la liste ; **Encoder un autre paiement** relance l'assistant.
+
+Un virement client ne se saisit pas ici : il se crée depuis le relevé bancaire (voir section Banque).
 
 ### Règlement en espèces : le montant est à saisir
 
@@ -338,7 +343,7 @@ Un règlement enregistré ne se modifie plus (montant, date et mode sont figés)
 **Jusqu'à quand** : tant que l'argent n'est **pas arrivé sur le compte bancaire**. Concrètement :
 
 - un **chèque** reçu d'un client reste annulable tant que sa remise n'a pas été confirmée ;
-- un règlement en **espèces** reste annulable : l'argent est en caisse, pas à la banque. L'annulation retire aussi le mouvement de caisse correspondant, et le solde de caisse est recalculé.
+- un règlement en **espèces** reste annulable tant que l'argent est en caisse. L'annulation retire aussi le mouvement de caisse correspondant, et le solde de caisse est recalculé. Dès qu'une remise d'espèces datée du jour du règlement ou après est confirmée, les espèces sont considérées comme parties à la banque et le règlement n'est plus annulable.
 
 En revanche, un virement reçu, un règlement déjà rapproché avec une opération bancaire ou appartenant à un exercice clôturé ne peuvent plus être annulés — dans ces cas, il faut passer par une écriture comptable de correction.
 
@@ -373,6 +378,12 @@ Un paiement par chèque ou espèces peut être associé à une remise en banque 
 ### Valider et payer une facture fournisseur
 
 La procédure est similaire aux factures clients : la facture fournisseur est validée puis associée à un ou plusieurs paiements.
+
+Un règlement fournisseur peut se faire en espèces, par chèque ou par **virement**.
+Un virement s'enregistre le jour où vous le faites, depuis la facture : elle passe aussitôt à « payée ».
+Quand la ligne correspondante arrive avec le relevé, rattachez-la au règlement avec **Lier à un règlement existant** (menu de la ligne, écran Banque), et non avec **Rapprocher** : la ligne serait marquée rapprochée sans être reliée au règlement, qui resterait en attente.
+Saisissez le montant exact du virement : un règlement fournisseur ne se modifie ni ne s'annule après coup, et **Lier à un règlement existant** ne propose que les virements du même montant que la ligne.
+Si vous n'avez pas saisi le virement à l'avance, **Créer un règlement fournisseur** depuis la ligne du relevé fait les deux d'un coup.
 
 ---
 
@@ -449,6 +460,7 @@ Le geste ne défait que le rapprochement fait depuis l'écran Banque. Trois cas 
 
 - **Le rapprochement tient à un règlement** (vous l'aviez créé ou rattaché depuis la ligne) : c'est le règlement qu'il faut annuler, depuis la facture concernée.
 - **Le rapprochement tient à un bordereau de remise** : la ligne *est* le bordereau, passez par les actions du bordereau.
+  Exception : une ligne de remise **qui attend encore son relevé** et que vous aviez rapprochée à la main, quand c'était encore possible, peut être dé-rapprochée. Le plus simple reste toutefois de la rattacher à sa ligne du relevé (voir *Remises en banque*).
 - **L'opération appartient à un exercice clôturé** : défaire une écriture d'un exercice clos relève d'une contre-passation, pas d'une correction.
 
 ### Supprimer une opération
@@ -488,6 +500,10 @@ Le rapprochement marque une ligne du relevé comme traitée. Il se fait de deux 
 
 La transaction passe en statut **Rapproché** (tag vert) et disparaît du filtre « Non rapprochées ».
 
+> **« Attend le relevé » à la place du bouton** — La ligne qu'une remise confirmée ajoute au compte ne se rapproche pas avec ce bouton.
+> Son rapprochement, c'est sa fusion avec la ligne du relevé : il se fait tout seul à l'import, ou avec **Rattacher à un bordereau enregistré** (voir *Remises en banque*).
+> Rapprochée seule, elle laisserait la ligne du relevé de côté et la remise compterait deux fois dans le solde.
+
 > **Avertissement « Rapprochement sans écriture comptable »** — Rapprocher une ligne en catégorie **Autre crédit**, **Autre débit**, **Paiement client** ou **Paiement fournisseur** ne génère aucune écriture : l'argent reste hors de la comptabilité. L'application le signale avant de rapprocher (y compris dans **Tout rapprocher** et **Rapprocher avant…**, avec le nombre de lignes concernées). S'il s'agit du règlement d'une facture, annulez et passez par le règlement ; sinon, confirmez avec **Rapprocher quand même**.
 
 #### Rapprocher en masse
@@ -497,7 +513,7 @@ Deux boutons de rapprochement en masse sont disponibles dans la barre d'outils :
 - **Tout rapprocher** : rapproche automatiquement toutes les transactions chargées dans la liste selon les règles configurées.
 - **Rapprocher avant…** : ouvre un sélecteur de date ; toutes les transactions antérieures à cette date sont rapprochées en masse.
 
-> Le rapprochement en masse n'écrase pas les transactions déjà rapprochées.
+> Le rapprochement en masse n'écrase pas les transactions déjà rapprochées, et laisse de côté les lignes de remise qui attendent leur relevé.
 
 ### Remises en banque
 
@@ -509,13 +525,35 @@ Une remise en banque regroupe plusieurs paiements remis ensemble à la banque (l
 4. Saisir la date de remise et le montant total.
 5. Enregistrer.
 
+**Un chèque, une ligne.**
+Un chèque qui règle plusieurs factures (par exemple les cours de deux enfants, sur deux fiches) est saisi en plusieurs règlements qui portent le même numéro de chèque.
+La fenêtre du bordereau les réunit sur une seule ligne, « Chèque n° 20261107.01 — 180,00 € (2 factures) », avec le détail des règlements en dessous, et une seule case à cocher.
+Cocher la case prend tous les règlements du chèque ; la décocher les retire tous : on ne remet pas la moitié d'un chèque.
+Les compteurs de chèques (colonne **Chèques** du tableau des bordereaux, bordereaux en attente, « Chèques à remettre » de l'écran Paiements et de la séance de comptabilité) comptent les chèques, pas les règlements.
+Pour un bordereau d'espèces, la colonne **Chèques** affiche « — ».
+Un règlement par chèque saisi sans numéro compte pour un chèque à lui seul.
+
+**Seulement des chèques reçus.**
+Un bordereau ne prend que les chèques reçus de clients.
+Les fenêtres **Nouveau bordereau** et **Gérer le bordereau** ne proposent jamais un chèque payé à un fournisseur, et l'application le refuse s'il arrive quand même.
+Un ancien bordereau qui contiendrait un chèque fournisseur le perd quand vous l'enregistrez depuis **Gérer le bordereau**.
+
 **Confirmer la remise** (quand le bordereau part à la banque) crédite immédiatement le compte : une opération est ajoutée au journal bancaire, sans attendre le relevé. Si le relevé a déjà été importé et contient ce mouvement, l'application **reprend cette opération** au lieu d'en créer une seconde : elle la renomme du nom du bordereau et la marque rapprochée. Rien à nettoyer, et le solde ne monte jamais à tort. Cette opération porte **la date du bordereau**, celle à laquelle vous avez porté les chèques ou les espèces à la banque — et non la date du jour où vous confirmez, qui peut arriver plusieurs jours plus tard.
 
 Quand vous importerez ensuite le relevé, la banque apportera ce même mouvement avec sa propre référence. L'application le **reconnaît et complète l'opération existante** au lieu d'en créer une seconde — le message de fin d'import indique combien de remises ont été rapprochées de cette façon. Vous n'avez donc rien à supprimer.
 
+La ligne du relevé est reconnue jusqu'à dix jours avant ou après **la date du bordereau**, ou **le jour où vous l'avez confirmé**.
+Un bordereau préparé fin octobre mais porté à la banque et confirmé mi-novembre est donc reconnu sur le relevé de novembre.
+
+Tant que le relevé n'est pas arrivé, la ligne de la remise affiche **Attend le relevé** dans la colonne Rapp., à la place du bouton **Rapprocher** : elle ne se rapproche pas seule.
+
 > Dans un cas ambigu — deux remises du même montant à quelques jours d'intervalle — l'application ne choisit pas à votre place : les deux lignes sont importées, à vous d'indiquer laquelle correspond (voir ci-dessous).
 
-**Si le rapprochement automatique n'a pas eu lieu** (bordereau confirmé longtemps après le crédit, ou plusieurs remises du même montant), vous vous retrouvez avec deux lignes pour un seul mouvement. Ne supprimez rien : sur la ligne venue du relevé, ouvrez le menu **…** et choisissez **Rattacher à un bordereau enregistré**. Sélectionnez le bordereau concerné : les deux lignes n'en font plus qu'une, qui garde le nom du bordereau, prend la date et la référence de la banque, et est **rapprochée d'office** — la correspondance est établie, il n'y a plus rien à confirmer. La colonne *Réf. comptable* affiche alors le bordereau.
+**Si le rapprochement automatique n'a pas eu lieu** (bordereau confirmé longtemps après le crédit, ou plusieurs remises du même montant), vous vous retrouvez avec deux lignes pour un seul mouvement.
+La fenêtre d'import vous le dit : elle reste ouverte sur une liste **Remises à rattacher**, qui montre chaque ligne du relevé avec le bordereau qui l'attend.
+Ne supprimez rien : sur la ligne venue du relevé, ouvrez le menu **…** et choisissez **Rattacher à un bordereau enregistré**.
+Sélectionnez le bordereau concerné : les deux lignes n'en font plus qu'une, qui garde le nom du bordereau, prend la date et la référence de la banque, et est **rapprochée d'office** — la correspondance est établie, il n'y a plus rien à confirmer.
+La colonne *Réf. comptable* affiche alors le bordereau.
 
 > Un bordereau **non confirmé** ne crée aucune opération : il n'y a donc rien à rattacher tant que vous ne l'avez pas confirmé. Le dialogue vous le signale et vous indique le bordereau en attente plutôt que de vous laisser sans explication.
 
@@ -744,7 +782,7 @@ La liste suit un principe : **regrouper tout ce qui se fait dans l'application a
 4. **Relevé** — importer, vérifier les catégories, créer les règlements clients depuis les virements reçus, rapprocher, comparer le solde.
 5. **Caisse** — encoder les règlements fournisseurs payés en espèces, enregistrer les mouvements divers, **puis** compter la caisse. Le comptage vient en dernier : compter avant d'avoir tout saisi reviendrait à comparer le tiroir à un total périmé.
 6. **Bordereaux de remise** — bordereau d'espèces, bordereau de chèques. Ils se préparent dans l'écran **Banque**, pas dans l'écran Caisse ; le dépôt lui-même se fait plus tard.
-7. **Clôture** — vérifier la sauvegarde, clôturer la séance.
+7. **Clôture** — vérifier la sauvegarde (le lien ouvre la **Supervision système**, où sont les sauvegardes), clôturer la séance.
 
 Les étapes précédées d'une flèche **⇢** se font **hors de l'application** : rien ici ne peut les constater, c'est à vous de les cocher.
 

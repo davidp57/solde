@@ -710,6 +710,7 @@ export default {
     deleted: 'Paiement supprimé.',
     confirm_delete: 'Supprimer ce paiement de {amount} € ?',
     cancel_action: 'Annuler ce règlement',
+    view_invoice: 'Voir la facture',
     cancel_title: 'Annuler un règlement',
     cancel_loading: 'Vérification en cours…',
     cancel_intro:
@@ -727,6 +728,8 @@ export default {
         "Seuls les règlements reçus des clients peuvent être annulés ici. Un règlement émis à un fournisseur n'est pas concerné.",
       PAYMENT_DEPOSITED:
         "Ce règlement est déjà arrivé sur le compte bancaire : il ne peut plus être annulé. Il faut passer par une écriture comptable d'annulation.",
+      PAYMENT_CASH_BANKED:
+        "Les espèces de ce règlement sont déjà parties à la banque : une remise d'espèces confirmée, datée du jour du règlement ou après, a vidé la caisse. Il ne peut plus être annulé ; il faut passer par une écriture comptable d'annulation.",
       PAYMENT_RECONCILED:
         'Ce règlement est rattaché à une opération bancaire. Détachez-le de cette opération avant de pouvoir l’annuler.',
       FISCAL_YEAR_CLOSED:
@@ -986,9 +989,9 @@ export default {
       'Chargez un relevé bancaire au format CSV, OFX ou QIF pour importer rapidement plusieurs opérations.',
     deposit_intro:
       'Constituez un bordereau propre en regroupant les paiements encore en attente de remise.',
-    deposit_selection_title: 'Paiements à inclure',
+    deposit_selection_title: 'Chèques à inclure',
     deposit_selection_subtitle:
-      'Sélectionnez les règlements à intégrer dans ce bordereau avant l’enregistrement.',
+      'Sélectionnez les chèques à intégrer dans ce bordereau. Un chèque qui règle plusieurs factures se remet en entier.',
     deposit_empty: 'Aucun paiement en attente de remise en banque.',
     deposit_empty_hint: 'Dès que des règlements non remis existent, ils apparaissent ici.',
     deposit_select_all: 'Tout sélectionner',
@@ -1018,7 +1021,7 @@ export default {
     deposit_total: 'Total',
     deposit_bank_ref: 'Réf. banque',
     deposit_notes: 'Notes',
-    deposit_payments: 'Paiements inclus',
+    deposit_cheques: 'Chèques',
     reconcile: 'Rapprocher',
     reconciled_with: 'Référence pointage',
     create_client_payment: 'Créer un règlement client',
@@ -1124,7 +1127,11 @@ export default {
     deposit_actions_title: 'Gérer le bordereau',
     deposit_actions_intro: 'Modifiez la sélection si nécessaire, puis choisissez une action.',
     deposit_actions_cheques_hint: 'Décochez les chèques à retirer du bordereau.',
-    deposit_actions_cheque_num: 'Chèque n° {n}',
+    // One row per cheque in the deposit dialogs (a cheque may settle several invoices).
+    cheque_group_title: 'Chèque n° {n} — {amount}',
+    cheque_group_title_no_number: 'Chèque sans numéro — {amount}',
+    cheque_group_invoices: '({count} factures)',
+    cheque_group_invoice: 'Facture {n}',
     deposit_actions_selected_total: 'Total sélectionné : {amount}',
     deposit_actions_empty_warning: 'Le bordereau doit contenir au moins un chèque.',
     deposit_actions_save_changes: 'Valider les changements',
@@ -1153,6 +1160,12 @@ export default {
     import_duplicates_title: 'Doublons probables ({n})',
     import_duplicates_intro:
       'Ces opérations importées ressemblent à des opérations déjà enregistrées : même compte, même montant, à quelques jours près. Elles ont bien été importées — comparez-les et supprimez celle qui est en trop, ou laissez les deux si ce sont bien deux mouvements distincts.',
+    import_pending_deposits_suffix:
+      ' {p} remise(s) du relevé n’ont pas pu être rattachées à leur bordereau.',
+    import_pending_deposits_title: 'Remises à rattacher ({n})',
+    import_pending_deposits_intro:
+      'Ces remises du relevé correspondent à un bordereau déjà confirmé, mais Solde n’a pas pu les rattacher seul. Tant qu’elles ne le sont pas, la remise compte deux fois dans le solde. Dans la liste des opérations, ouvrez « Rattacher à un bordereau enregistré » sur la ligne du relevé.',
+    import_pending_deposits_waiting: 'Bordereau',
     import_duplicates_pair: 'Doublon {n}',
     import_duplicates_imported: 'Importée',
     import_duplicates_existing: 'Déjà présente',
@@ -1165,10 +1178,12 @@ export default {
       period_variation_caption: 'Période : {period}',
       transactions_total: '{count} au total',
       pending_payments: '{count} paiement(s) en attente',
-      deposit_payment_count: '{count} paiement(s)',
     },
     tx_reconciled_yes: 'Rapproché',
     tx_reconciled_no: 'Rapprocher',
+    tx_awaiting_statement: 'Attend le relevé',
+    tx_awaiting_statement_hint:
+      'Ligne créée par la confirmation d’un bordereau. Elle se rapproche toute seule quand la remise arrive avec le relevé ; sinon, ouvrez « Rattacher à un bordereau enregistré » sur la ligne du relevé.',
     edit_category_label: 'Modifier la catégorie',
     category_locked_tresorier:
       'Opération rapprochée : sa catégorie est verrouillée. Défaites d’abord le rapprochement (menu ⋯ de la ligne), puis changez la catégorie.',
@@ -1546,6 +1561,7 @@ export default {
         manual: 'Manuel',
         cash: 'Caisse',
         cloture: 'Clôture',
+        ran: 'Report à nouveau',
         write_off: 'Irrécouvrable',
         bank_transaction: 'Banque',
       },
@@ -2599,6 +2615,10 @@ export default {
       'La date, le montant et le compte ne se modifient que sur une opération saisie à la main ; une ligne de relevé importée garde ceux de la banque.',
     BANK_RESOURCE_NOT_FOUND: 'Ressource bancaire introuvable.',
     DEPOSIT_NOT_FOUND: 'Bordereau introuvable.',
+    DEPOSIT_PARTIAL_CHEQUE:
+      'Un chèque se remet en entier : sélectionnez tous les règlements qui portent son numéro.',
+    DEPOSIT_NOT_CLIENT_CHEQUE:
+      'Seuls les chèques reçus de clients vont sur un bordereau : un chèque payé à un fournisseur n’est pas remis en banque.',
     CASH_ENTRY_NOT_FOUND: 'Écriture de caisse introuvable.',
     CASH_ENTRY_NOT_MANUAL: 'Seules les opérations de caisse saisies à la main peuvent être supprimées.',
     CONTACT_NOT_FOUND: 'Contact introuvable.',
@@ -2654,6 +2674,8 @@ export default {
       'Ce rapprochement tient à un règlement. Passez par l’annulation du règlement, depuis la facture concernée.',
     RECONCILED_VIA_DEPOSIT:
       'Ce rapprochement tient à un bordereau de remise. Passez par les actions du bordereau.',
+    PROVISIONAL_DEPOSIT_LINE:
+      'Cette ligne a été créée par la confirmation d’un bordereau de remise : elle ne se rapproche pas seule. Quand la remise apparaît sur le relevé, ouvrez « Rattacher à un bordereau enregistré » sur la ligne du relevé.',
     FISCAL_YEAR_CLOSED: 'Cette opération appartient à un exercice clôturé : elle ne peut plus être modifiée.',
   },
 }
