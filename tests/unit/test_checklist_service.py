@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.checklist import ChecklistSessionStatus
+from backend.models.contact import Contact, ContactType
+from backend.models.invoice import Invoice, InvoiceStatus, InvoiceType
+from backend.models.payment import Payment, PaymentMethod
 from backend.services import checklist_service
 from backend.services.checklist_steps import CHECKLIST_STEPS, ChecklistBlock
 
@@ -62,6 +66,12 @@ def test_deposit_slips_are_prepared_from_the_bank_screen() -> None:
         if step.key in ("prepare_cash_slip", "prepare_cheque_slip"):
             assert step.block == ChecklistBlock.DEPOSITS, step.key
             assert step.route == "bank", step.key
+
+
+def test_the_backup_step_opens_system_supervision() -> None:
+    """Backups live in the System supervision screen, not in Settings."""
+    step = next(step for step in CHECKLIST_STEPS if step.key == "check_backup")
+    assert step.route == "system"
 
 
 def test_the_single_bank_visit_is_one_contiguous_block() -> None:
@@ -271,6 +281,43 @@ async def test_unreconciled_signal_ignores_what_is_not_this_session_s_work(
         select(func.count(BankTransaction.id)).where(BankTransaction.reconciled.is_(False))
     )
     assert total.scalar_one() == 5
+
+
+@pytest.mark.asyncio
+async def test_pending_cheques_count_unique_cheques(db_session: AsyncSession) -> None:
+    """A cheque settling two invoices is one cheque to deposit; the amount is the sum."""
+    contact = Contact(type=ContactType.CLIENT, nom="Parent")
+    db_session.add(contact)
+    await db_session.flush()
+    invoice = Invoice(
+        number="F-2026-950",
+        type=InvoiceType.CLIENT,
+        contact_id=contact.id,
+        date=date(2026, 11, 1),
+        total_amount=Decimal("230.00"),
+        paid_amount=Decimal("0"),
+        status=InvoiceStatus.SENT,
+    )
+    db_session.add(invoice)
+    await db_session.flush()
+    for amount, number in (("128.00", "20261107.01"), ("52.00", " 20261107.01"), ("50.00", None)):
+        db_session.add(
+            Payment(
+                invoice_id=invoice.id,
+                contact_id=contact.id,
+                amount=Decimal(amount),
+                date=date(2026, 11, 7),
+                method=PaymentMethod.CHEQUE,
+                cheque_number=number,
+                deposited=False,
+            )
+        )
+    await db_session.flush()
+
+    signals = await checklist_service.compute_signals(db_session, period="2026-11")
+
+    assert signals["pending_cheques"]["count"] == 2
+    assert Decimal(signals["pending_cheques"]["amount"]) == Decimal("230.00")
 
 
 @pytest.mark.asyncio
