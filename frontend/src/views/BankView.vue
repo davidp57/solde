@@ -806,8 +806,8 @@
                     <span class="app-mobile-card-value">{{ data.bank_reference }}</span>
                   </div>
                   <div class="app-mobile-card-row">
-                    <span class="app-mobile-card-label">{{ t('bank.deposit_payments') }} :</span>
-                    <span class="app-mobile-card-value">{{ t('bank.metrics.deposit_payment_count', { count: data.payment_ids?.length || 0 }) }}</span>
+                    <span class="app-mobile-card-label">{{ t('bank.deposit_cheques') }} :</span>
+                    <span class="app-mobile-card-value">{{ data.cheque_count_label }}</span>
                   </div>
                 </template>
               </AppMobileCardList>
@@ -828,7 +828,7 @@
                 'type_label',
                 'total_amount',
                 'bank_reference',
-                'payment_count_label',
+                'cheque_count_label',
               ]"
               data-key="id"
               size="small"
@@ -902,20 +902,16 @@
                 </template>
               </Column>
               <Column
-                field="payment_count"
-                :header="t('bank.deposit_payments')"
+                field="cheque_count_value"
+                :header="t('bank.deposit_cheques')"
                 sortable
-                filter-field="payment_count"
+                filter-field="cheque_count_value"
                 data-type="numeric"
                 :show-filter-match-modes="false"
                 :show-add-button="false"
               >
                 <template #body="{ data }">
-                  {{
-                    t('bank.metrics.deposit_payment_count', {
-                      count: data.payment_ids?.length || 0,
-                    })
-                  }}
+                  {{ data.cheque_count_label }}
                 </template>
                 <template #filter="{ filterModel }">
                   <AppNumberRangeFilter v-model="filterModel.value" />
@@ -1112,6 +1108,7 @@ import {
 import { listPayments, type Payment } from '@/api/payments'
 import { useFiscalYearStore } from '@/stores/fiscalYear'
 import { useListLimitStore } from '@/stores/listLimit'
+import { depositChequeCount } from '@/utils/cheques'
 import { formatDisplayDate } from '@/utils/format'
 import { getErrorDetail } from '@/utils/errorUtils'
 import { useAuthStore } from '@/stores/auth'
@@ -1322,13 +1319,24 @@ const transactionRows = computed(() =>
   })),
 )
 
+// Cheque count of a slip (one cheque may settle several invoices); a cash slip has none.
+function depositChequeColumn(deposit: Deposit): {
+  cheque_count_value: number | null
+  cheque_count_label: string
+} {
+  const count = depositChequeCount(deposit)
+  return {
+    cheque_count_value: count,
+    cheque_count_label: count === null ? '—' : t('bank.deposit_cheques_summary', { count }),
+  }
+}
+
 const depositRows = computed(() =>
   deposits.value.map((deposit) => ({
     ...deposit,
     type_label: t(`bank.deposit_types.${deposit.type}`),
     total_amount_value: parseFloat(deposit.total_amount),
-    payment_count: deposit.payment_ids?.length || 0,
-    payment_count_label: `${deposit.payment_ids?.length || 0}`,
+    ...depositChequeColumn(deposit),
     confirmed_label: deposit.confirmed
       ? t('bank.deposit_status.confirmed')
       : t('bank.deposit_status.pending'),
@@ -1367,7 +1375,7 @@ const {
   type: inFilter(),
   total_amount_value: numericRangeFilter(),
   bank_reference: textFilter(),
-  payment_count: numericRangeFilter(),
+  cheque_count_value: numericRangeFilter(),
   confirmed: inFilter(),
 })
 

@@ -529,8 +529,14 @@ Une remise en banque regroupe plusieurs paiements remis ensemble à la banque (l
 Un chèque qui règle plusieurs factures (par exemple les cours de deux enfants, sur deux fiches) est saisi en plusieurs règlements qui portent le même numéro de chèque.
 La fenêtre du bordereau les réunit sur une seule ligne, « Chèque n° 20261107.01 — 180,00 € (2 factures) », avec le détail des règlements en dessous, et une seule case à cocher.
 Cocher la case prend tous les règlements du chèque ; la décocher les retire tous : on ne remet pas la moitié d'un chèque.
-Les compteurs de chèques (bordereaux en attente, « Chèques à remettre » de l'écran Paiements et de la séance de comptabilité) comptent les chèques, pas les règlements.
+Les compteurs de chèques (colonne **Chèques** du tableau des bordereaux, bordereaux en attente, « Chèques à remettre » de l'écran Paiements et de la séance de comptabilité) comptent les chèques, pas les règlements.
+Pour un bordereau d'espèces, la colonne **Chèques** affiche « — ».
 Un règlement par chèque saisi sans numéro compte pour un chèque à lui seul.
+
+**Seulement des chèques reçus.**
+Un bordereau ne prend que les chèques reçus de clients.
+Les fenêtres **Nouveau bordereau** et **Gérer le bordereau** ne proposent jamais un chèque payé à un fournisseur, et l'application le refuse s'il arrive quand même.
+Un ancien bordereau qui contiendrait un chèque fournisseur le perd quand vous l'enregistrez depuis **Gérer le bordereau**.
 
 **Confirmer la remise** (quand le bordereau part à la banque) crédite immédiatement le compte : une opération est ajoutée au journal bancaire, sans attendre le relevé. Si le relevé a déjà été importé et contient ce mouvement, l'application **reprend cette opération** au lieu d'en créer une seconde : elle la renomme du nom du bordereau et la marque rapprochée. Rien à nettoyer, et le solde ne monte jamais à tort. Cette opération porte **la date du bordereau**, celle à laquelle vous avez porté les chèques ou les espèces à la banque — et non la date du jour où vous confirmez, qui peut arriver plusieurs jours plus tard.
 

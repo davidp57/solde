@@ -184,6 +184,8 @@ const toast = useToast()
 // --- cheques state ---
 const loadingPayments = ref(false)
 const allPayments = ref<Payment[]>([])
+/** Every payment id returned by the load, before the client/free filter. */
+const loadedIds = ref<Set<number>>(new Set())
 /** Keys of the ticked cheques (see utils/cheques) — never single payments. */
 const selectedKeys = ref<string[]>([])
 
@@ -221,12 +223,17 @@ watch(
     if (props.deposit.type !== 'cheques') return
     loadingPayments.value = true
     try {
-      // Load all cheque payments that are either in this deposit or still free
+      // Load all cheque payments, then keep the client ones (same rule as « Nouveau
+      // bordereau ») that are either in this deposit or still free. The client filter
+      // runs here, not as an API parameter: a supplier cheque an older slip still
+      // holds must be loaded, so that it is dropped on save instead of being kept
+      // as a payment missing from the list (see selectedIds).
       const all = await listPayments({ method: 'cheque', limit: 1000 })
+      loadedIds.value = new Set(all.map((p) => p.id))
       allPayments.value = all.filter(
         (p) =>
-          props.deposit.payment_ids.includes(p.id) ||
-          (!p.deposited && !p.in_deposit),
+          p.invoice_type === 'client' &&
+          (props.deposit.payment_ids.includes(p.id) || (!p.deposited && !p.in_deposit)),
       )
       // A cheque is ticked when the slip holds any of its payments: one the slip
       // only holds in part (older data) is completed on save.
@@ -246,10 +253,9 @@ const chequeGroups = computed(() => groupCheques(allPayments.value))
 // A payment of the slip missing from the loaded list (beyond its limit) cannot be
 // unticked here: it stays on the slip rather than being dropped silently on save.
 const selectedIds = computed(() => {
-  const loaded = new Set(allPayments.value.map((p) => p.id))
   const unseen = loadingPayments.value
     ? []
-    : props.deposit.payment_ids.filter((id) => !loaded.has(id))
+    : props.deposit.payment_ids.filter((id) => !loadedIds.value.has(id))
   return [...paymentIdsOfCheques(chequeGroups.value, selectedKeys.value), ...unseen]
 })
 

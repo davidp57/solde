@@ -1251,6 +1251,8 @@ async def get_bank_balance(db: AsyncSession) -> dict[str, Decimal]:
 
 #: Refusal code of a deposit selection that takes only part of a cheque.
 DEPOSIT_PARTIAL_CHEQUE = "DEPOSIT_PARTIAL_CHEQUE"
+#: Refusal code of a deposit selection holding a payment that is not a client payment.
+DEPOSIT_NOT_CLIENT_CHEQUE = "DEPOSIT_NOT_CLIENT_CHEQUE"
 
 
 class DepositSelectionError(ValueError):
@@ -1259,6 +1261,25 @@ class DepositSelectionError(ValueError):
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
         self.code = code
+
+
+async def _ensure_client_payments(db: AsyncSession, payment_ids: Collection[int]) -> None:
+    """Refuse a selection holding a payment that does not settle a client invoice.
+
+    A deposit slip takes received cheques to the bank; a cheque paid to a supplier
+    has no place on it.
+    """
+    result = await db.execute(
+        select(Payment.id)
+        .join(Invoice, Invoice.id == Payment.invoice_id)
+        .where(Payment.id.in_(payment_ids), Invoice.type != InvoiceType.CLIENT)
+    )
+    foreign = sorted(int(pid) for pid in result.scalars().all())
+    if foreign:
+        raise DepositSelectionError(
+            DEPOSIT_NOT_CLIENT_CHEQUE,
+            f"only client cheques go on a deposit slip: payments {foreign} are not",
+        )
 
 
 async def _ensure_whole_cheques(
@@ -1333,6 +1354,7 @@ async def create_deposit(db: AsyncSession, payload: DepositCreate) -> Deposit:
         )
         if invalid_payment is not None:
             raise ValueError("all payments in a cheques deposit must be cheque payments")
+        await _ensure_client_payments(db, payload.payment_ids)
 
         already_busy = [p for p in payments if p.deposited or p.in_deposit]
         if already_busy:
@@ -1423,6 +1445,7 @@ async def update_deposit(db: AsyncSession, deposit_id: int, payload: DepositUpda
                 invalid = next((p for p in new_payments if p.method != PaymentMethod.CHEQUE), None)
                 if invalid:
                     raise ValueError("all payments in a cheques deposit must be cheque payments")
+                await _ensure_client_payments(db, new_set)
                 # Check that payments not already in THIS deposit aren't busy elsewhere
                 busy = [
                     p

@@ -27,6 +27,12 @@ Ce document présente les changements visibles dans l'application, version par v
   Une seule case le coche ou le décoche en entier : on ne remet pas la moitié d'un chèque.
   Les compteurs « chèques à remettre » et le résumé des bordereaux en attente comptent les chèques, et non plus les règlements.
 
+- **Tableau des bordereaux : une colonne « Chèques »** — dans l'écran **Banque**, la colonne « Paiements inclus » devient **Chèques** et compte les chèques d'un bordereau : un chèque qui règle deux factures compte pour un.
+  Pour un bordereau d'espèces, elle affiche « — ».
+
+- **Pas de chèque fournisseur sur un bordereau** — la fenêtre **Gérer le bordereau** proposait aussi les chèques payés à des fournisseurs ; elle ne propose plus que les chèques reçus de clients, comme **Nouveau bordereau**.
+  L'application refuse désormais un chèque fournisseur sur un bordereau, même s'il arrive par un autre chemin.
+
 - **Séance de comptabilité : le lien « Vérifier la sauvegarde » ouvre la Supervision système**, là où sont les sauvegardes, et non plus les Paramètres.
 
 - **Remise portée à la banque longtemps après le bordereau** — un bordereau préparé un jour et porté à la banque plusieurs semaines plus tard est maintenant reconnu à l'import du relevé : Solde compare la ligne de la banque à la date du bordereau **et** au jour où vous l'avez confirmé.

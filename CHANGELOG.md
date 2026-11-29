@@ -23,6 +23,11 @@ Ce projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/).
   Les fenêtres « Nouveau bordereau » et « Gérer le bordereau » affichent une ligne et une case par chèque ; un bordereau qui ne contient qu'une partie d'un chèque (données antérieures) l'affiche coché et le complète à l'enregistrement.
   L'API refuse une sélection qui ne prend qu'une partie des règlements disponibles d'un chèque, à la création comme à la modification d'un bordereau : `422 DEPOSIT_PARTIAL_CHEQUE`.
   Un règlement du même chèque déjà remis ou placé sur un autre bordereau n'est pas exigé.
+- **Bordereaux de chèques : colonne « Chèques » et chèques client seulement** (lot DEPOSIT-CLEANUP, BIZ-274→275).
+  La colonne « Paiements inclus » du tableau des bordereaux (écran Banque) comptait les règlements ; elle devient « Chèques » et affiche `DepositRead.cheque_count` via `depositChequeCount` (`frontend/src/utils/cheques.ts`), « — » pour un bordereau d'espèces ; tri, filtre et recherche globale portent sur ce nombre, la carte mobile aussi.
+  « Gérer le bordereau » listait tous les règlements par chèque, fournisseurs compris ; il ne garde plus que `invoice_type === 'client'`, comme « Nouveau bordereau ».
+  Le filtre se fait après chargement et non par le paramètre `invoice_type` de l'API : un chèque fournisseur qu'un ancien bordereau contient encore doit être chargé pour être retiré à l'enregistrement, au lieu d'être gardé comme un règlement hors liste.
+  `create_deposit` / `update_deposit` refusent un règlement dont la facture n'est pas une facture client : `422 DEPOSIT_NOT_CLIENT_CHEQUE`, message dans `api_errors`.
 - **Checklist : « Vérifier la sauvegarde » ouvre la Supervision système** (BIZ-273). L'étape `check_backup` pointait vers les Paramètres (`route="settings"`) ; elle ouvre désormais `system`, où sont les sauvegardes.
 - **Une remise portée à la banque bien après la date de son bordereau n'est plus comptée deux fois** (lot DEPOSIT-LATE, BIZ-268→270).
   Cas réel du 29/11/2026 : deux bordereaux datés des 25 et 26/10, confirmés le 17/11, ont gonflé le solde du compte courant de 386 €.
