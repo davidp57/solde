@@ -1,6 +1,6 @@
 # BIZ-267 — Lien vers la facture depuis la vue Paiements
 
-Status: 🔄 in-progress
+Status: ✅ done
 Type: feature
 Files: `frontend/src/views/PaymentsView.vue`,
 `frontend/src/views/ClientInvoicesView.vue`,
@@ -20,9 +20,9 @@ Files: `frontend/src/views/PaymentsView.vue`,
 
 ## Acceptance criteria
 
-- [ ] Le numéro d'une facture client mène à `invoices-client?invoiceId=<id>`.
-- [ ] Le numéro d'une facture fournisseur mène à `invoices-supplier?invoiceId=<id>`.
-- [ ] Un paiement sans facture n'a ni lien ni entrée « Voir la facture ».
-- [ ] « Voir la facture » est proposé aux non-admins, sans l'annulation.
-- [ ] La vue fournisseurs ouvre la facture de `?invoiceId=` et retire le paramètre.
-- [ ] Une facture hors de la liste chargée s'ouvre quand même, côté clients et fournisseurs.
+- [x] Le numéro d'une facture client mène à `invoices-client?invoiceId=<id>`.
+- [x] Le numéro d'une facture fournisseur mène à `invoices-supplier?invoiceId=<id>`.
+- [x] Un paiement sans facture n'a ni lien ni entrée « Voir la facture ».
+- [x] « Voir la facture » est proposé aux non-admins, sans l'annulation.
+- [x] La vue fournisseurs ouvre la facture de `?invoiceId=` et retire le paramètre.
+- [x] Une facture hors de la liste chargée s'ouvre quand même, côté clients et fournisseurs.

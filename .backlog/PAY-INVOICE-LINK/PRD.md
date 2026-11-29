@@ -1,6 +1,6 @@
 # Lot PAY-INVOICE-LINK — Ouvrir la facture d'un paiement depuis la vue Paiements
 
-Status: 🔄 in-progress
+Status: ✅ done
 Branch: feature/pay-invoice-link → PR → develop
 
 ## Problem Statement
@@ -29,4 +29,4 @@ La vue Paiements ne liste aujourd'hui que des règlements clients ; le choix de 
 
 | Ticket | Titre | Statut |
 |---|---|---|
-| [BIZ-267](tickets/01-payment-invoice-link.md) | Lien vers la facture depuis la vue Paiements | 🔄 |
+| [BIZ-267](tickets/01-payment-invoice-link.md) | Lien vers la facture depuis la vue Paiements | ✅ |
