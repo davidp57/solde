@@ -1,6 +1,6 @@
 # BIZ-272 — Fenêtres de bordereau : une ligne et une case par chèque
 
-Status: 🔄 in-progress
+Status: ✅ done
 Type: fix
 Files: `frontend/src/components/bank/BankNewDepositDialog.vue`, `frontend/src/components/bank/BankDepositActionsDialog.vue`, `frontend/src/i18n/fr.ts`
 

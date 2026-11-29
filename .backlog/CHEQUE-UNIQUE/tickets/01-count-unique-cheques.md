@@ -1,6 +1,6 @@
 # BIZ-271 — Compter les chèques uniques et refuser un chèque coupé en deux
 
-Status: 🔄 in-progress
+Status: ✅ done
 Type: fix
 Files: `backend/services/cheque_grouping.py`, `backend/services/bank_service.py`, `backend/services/checklist_service.py`, `backend/routers/bank_deposits.py`, `backend/schemas/bank.py`, `frontend/src/utils/cheques.ts`, `frontend/src/components/bank/BankPendingDepositsPanel.vue`, `frontend/src/views/PaymentsView.vue`, `frontend/src/api/bank.ts`, `frontend/src/i18n/fr.ts`
 

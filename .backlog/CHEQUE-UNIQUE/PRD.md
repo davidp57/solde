@@ -1,6 +1,6 @@
 # Lot CHEQUE-UNIQUE — Un chèque qui règle plusieurs factures compte pour un seul chèque
 
-Status: 🔄 in-progress
+Status: ✅ done
 Branch: fix/cheque-unique → PR → develop
 
 ## Problem Statement
@@ -38,9 +38,9 @@ Second constat, dans le même lot : l'étape « Vérifier la sauvegarde » de la
 
 | Ticket | Titre | Statut |
 |---|---|---|
-| [BIZ-271](tickets/01-count-unique-cheques.md) | Compter les chèques uniques et refuser un chèque coupé en deux | 🔄 |
-| [BIZ-272](tickets/02-deposit-dialogs-one-row-per-cheque.md) | Fenêtres de bordereau : une ligne et une case par chèque | 🔄 |
-| [BIZ-273](tickets/03-checklist-backup-route.md) | Checklist : « Vérifier la sauvegarde » ouvre la Supervision système | 🔄 |
+| [BIZ-271](tickets/01-count-unique-cheques.md) | Compter les chèques uniques et refuser un chèque coupé en deux | ✅ |
+| [BIZ-272](tickets/02-deposit-dialogs-one-row-per-cheque.md) | Fenêtres de bordereau : une ligne et une case par chèque | ✅ |
+| [BIZ-273](tickets/03-checklist-backup-route.md) | Checklist : « Vérifier la sauvegarde » ouvre la Supervision système | ✅ |
 
 ## Out of scope
 

@@ -1,6 +1,6 @@
 # BIZ-273 — Checklist : « Vérifier la sauvegarde » ouvre la Supervision système
 
-Status: 🔄 in-progress
+Status: ✅ done
 Type: fix
 Files: `backend/services/checklist_steps.py`, `tests/unit/test_checklist_service.py`
 
