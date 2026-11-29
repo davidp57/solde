@@ -191,6 +191,24 @@ describe('BankDepositActionsDialog', () => {
     expect(updateDeposit).toHaveBeenCalledWith(8, { payment_ids: [3] })
   })
 
+  it('keeps a payment of the slip that the loaded list does not show', async () => {
+    // listPayments is capped: a payment of the slip beyond the cap must not be dropped.
+    listPayments.mockResolvedValue([
+      { ...half1, in_deposit: true },
+      { ...half2, in_deposit: true },
+    ])
+    const wrapper = mount(BankDepositActionsDialog, {
+      props: { visible: true, deposit: { ...deposit, payment_ids: [1, 2, 9] } },
+      global: { stubs },
+    })
+    await flushPromises()
+
+    await findButton(wrapper, 'bank.deposit_actions_save_changes').trigger('click')
+    await flushPromises()
+
+    expect(updateDeposit).toHaveBeenCalledWith(8, { payment_ids: [1, 2, 9] })
+  })
+
   it('completes a cheque the slip only holds in part', async () => {
     // Older data: only half of the cheque is on the slip, the other half is still free.
     listPayments.mockResolvedValue([{ ...half1, in_deposit: true }, half2])

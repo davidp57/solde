@@ -243,7 +243,15 @@ watch(
 // Payments currently in this deposit (the user may untick them) plus free cheques.
 const chequeGroups = computed(() => groupCheques(allPayments.value))
 
-const selectedIds = computed(() => paymentIdsOfCheques(chequeGroups.value, selectedKeys.value))
+// A payment of the slip missing from the loaded list (beyond its limit) cannot be
+// unticked here: it stays on the slip rather than being dropped silently on save.
+const selectedIds = computed(() => {
+  const loaded = new Set(allPayments.value.map((p) => p.id))
+  const unseen = loadingPayments.value
+    ? []
+    : props.deposit.payment_ids.filter((id) => !loaded.has(id))
+  return [...paymentIdsOfCheques(chequeGroups.value, selectedKeys.value), ...unseen]
+})
 
 const selectedTotal = computed(() =>
   chequeGroups.value
