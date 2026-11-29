@@ -4,7 +4,7 @@ Ce document présente les changements visibles dans l'application, version par v
 
 ---
 
-## Version 1.19.1 *(à venir)*
+## Version 1.20.0 — 29 novembre 2026
 
 ### Secrétaire
 
@@ -21,8 +21,6 @@ Ce document présente les changements visibles dans l'application, version par v
   Le montant doit être exact : un règlement fournisseur ne se modifie ni ne s'annule après coup, et la liaison ne propose que les virements du même montant que la ligne.
   Pour les factures clients, rien ne change : un virement reçu se crée toujours depuis le relevé.
 
-### Trésorier
-
 - **Un chèque qui règle plusieurs factures compte pour un seul chèque** — quand un parent paie d'un seul chèque plusieurs factures, ce chèque apparaît maintenant sur une seule ligne dans les fenêtres de bordereau : « Chèque n° … — 180,00 € (2 factures) », avec le détail en dessous.
   Une seule case le coche ou le décoche en entier : on ne remet pas la moitié d'un chèque.
   Les compteurs « chèques à remettre » et le résumé des bordereaux en attente comptent les chèques, et non plus les règlements.
@@ -33,7 +31,7 @@ Ce document présente les changements visibles dans l'application, version par v
 - **Pas de chèque fournisseur sur un bordereau** — la fenêtre **Gérer le bordereau** proposait aussi les chèques payés à des fournisseurs ; elle ne propose plus que les chèques reçus de clients, comme **Nouveau bordereau**.
   L'application refuse désormais un chèque fournisseur sur un bordereau, même s'il arrive par un autre chemin.
 
-- **Séance de comptabilité : le lien « Vérifier la sauvegarde » ouvre la Supervision système**, là où sont les sauvegardes, et non plus les Paramètres.
+### Trésorier
 
 - **Remise portée à la banque longtemps après le bordereau** — un bordereau préparé un jour et porté à la banque plusieurs semaines plus tard est maintenant reconnu à l'import du relevé : Solde compare la ligne de la banque à la date du bordereau **et** au jour où vous l'avez confirmé.
   Quand Solde ne peut pas rattacher seul une remise du relevé à son bordereau, la fenêtre d'import le dit et liste ces remises sous **Remises à rattacher** : ouvrez **Rattacher à un bordereau enregistré** sur la ligne du relevé.
@@ -45,6 +43,10 @@ Ce document présente les changements visibles dans l'application, version par v
 - **Annuler un règlement en espèces** — l'annulation reste possible tant que les espèces sont en caisse. Dès qu'une remise d'espèces datée du jour du règlement ou après est confirmée, l'argent est considéré comme parti à la banque : l'annulation est refusée et la fenêtre l'explique, pour éviter de retirer de la caisse un montant qui n'y est plus.
 
 - **Journal : clôture et report à nouveau séparés** — dans le **Journal** groupé, les écritures de clôture d'un exercice et le report à nouveau de l'exercice suivant formaient un seul groupe, à cheval sur deux exercices, avec un total qui mélangeait les deux. Le report à nouveau forme maintenant son propre groupe dans l'exercice qu'il ouvre, et le filtre par origine propose **Report à nouveau**.
+
+### Administrateur
+
+- **Séance de comptabilité : le lien « Vérifier la sauvegarde » ouvre la Supervision système**, là où sont les sauvegardes, et non plus les Paramètres.
 
 ## Version 1.19.0 — 24 octobre 2026
 
