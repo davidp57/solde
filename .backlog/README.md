@@ -47,6 +47,7 @@ générateur). Les artefacts sont créés à `⬜ ready`. Convention détaillée
 | [PYJWT](PYJWT/PRD.md) — remplacer python-jose (presque plus maintenu, alertes de sécurité sur sa chaîne) par PyJWT pour les jetons de connexion (TEC-264) | ✅ |
 | [PAY-NEW](PAY-NEW/PRD.md) — bouton « Nouveau paiement » dans la vue Paiements, qui ouvre l'assistant du tableau de bord (BIZ-266) | ✅ |
 | [PAY-INVOICE-LINK](PAY-INVOICE-LINK/PRD.md) — ouvrir en un clic la facture d'un paiement depuis la vue Paiements (BIZ-267) | ✅ |
+| [DEPOSIT-LATE](DEPOSIT-LATE/PRD.md) — remise portée à la banque bien après la date du bordereau : fusion par la date de confirmation, signalement à l'import, ligne provisoire non rapprochable seule (BIZ-268→270) | ✅ |
 
 ## Lots archivés
 

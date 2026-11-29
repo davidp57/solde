@@ -90,15 +90,39 @@
           </div>
         </div>
       </section>
+      <section v-if="pendingDeposits.length" class="app-dialog-section">
+        <h3 class="bank-import-dup__title">
+          {{ t('bank.import_pending_deposits_title', { n: pendingDeposits.length }) }}
+        </h3>
+        <p class="bank-import-dup__intro">{{ t('bank.import_pending_deposits_intro') }}</p>
+        <div v-for="pending in pendingDeposits" :key="pending.imported.id" class="bank-import-dup">
+          <div
+            v-for="row in [pending.imported, ...pending.candidates]"
+            :key="row.id"
+            class="bank-import-dup__row"
+          >
+            <span class="bank-import-dup__badge">
+              {{
+                row.id === pending.imported.id
+                  ? t('bank.import_duplicates_imported')
+                  : t('bank.import_pending_deposits_waiting')
+              }}
+            </span>
+            <span class="bank-import-dup__date">{{ formatDisplayDate(row.date) }}</span>
+            <span class="bank-import-dup__label">{{ row.description }}</span>
+            <span class="bank-import-dup__amount">{{ row.amount }} €</span>
+          </div>
+        </div>
+      </section>
       <div class="app-form-actions">
         <Button
-          :label="duplicates.length ? t('common.close') : t('common.cancel')"
+          :label="hasFindings ? t('common.close') : t('common.cancel')"
           severity="secondary"
           text
           @click="close"
         />
         <Button
-          v-if="!duplicates.length"
+          v-if="!hasFindings"
           :label="t('bank.import_statement')"
           icon="pi pi-upload"
           :loading="saving"
@@ -122,6 +146,7 @@ import {
   deleteTransaction,
   canDeleteTransaction,
   type BankImportDuplicate,
+  type BankImportPendingDeposit,
   type BankImportFormat,
   type BankAccountType,
 } from '@/api/bank'
@@ -146,6 +171,10 @@ const acctidFullyConfigured = ref(false)
 // user drops the redundant row while both are still side by side.
 const duplicates = ref<BankImportDuplicate[]>([])
 const deletingId = ref<number | null>(null)
+// Deposit rows the import could not attach to their slip: the deposit now counts
+// twice until the user attaches each one from the statement list.
+const pendingDeposits = ref<BankImportPendingDeposit[]>([])
+const hasFindings = computed(() => duplicates.value.length > 0 || pendingDeposits.value.length > 0)
 
 watch(
   () => props.visible,
@@ -184,6 +213,7 @@ async function onFileSelected(event: Event): Promise<void> {
 
 function close(): void {
   duplicates.value = []
+  pendingDeposits.value = []
   emit('update:visible', false)
 }
 
@@ -211,9 +241,10 @@ async function submit(): Promise<void> {
   try {
     const result = await importBankStatement(detectFormat(fileName.value), fileContent.value, defaultBankAccount.value)
     duplicates.value = result.duplicates
-    // Keep the dialog open when there are duplicates to arbitrate; closing it would bury
+    pendingDeposits.value = result.pending_deposits
+    // Keep the dialog open when there is something to arbitrate; closing it would bury
     // the pairs in the statement, where the older of the two is easy to miss.
-    if (!duplicates.value.length) emit('update:visible', false)
+    if (!hasFindings.value) emit('update:visible', false)
     fileName.value = ''
     fileContent.value = ''
     defaultBankAccount.value = 'courant'
@@ -225,12 +256,17 @@ async function submit(): Promise<void> {
     // than imported a second time — say so, the counts would look off otherwise.
     const withMerged =
       result.merged > 0 ? base + t('bank.import_merged_suffix', { m: result.merged }) : base
-    const summary =
+    const withDuplicates =
       duplicates.value.length > 0
         ? withMerged + t('bank.import_duplicates_suffix', { d: duplicates.value.length })
         : withMerged
+    const summary =
+      pendingDeposits.value.length > 0
+        ? withDuplicates +
+          t('bank.import_pending_deposits_suffix', { p: pendingDeposits.value.length })
+        : withDuplicates
     toast.add({
-      severity: duplicates.value.length > 0 ? 'warn' : 'success',
+      severity: hasFindings.value ? 'warn' : 'success',
       summary,
       life: 6000,
     })

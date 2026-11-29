@@ -23,6 +23,11 @@ Ce document présente les changements visibles dans l'application, version par v
 
 ### Trésorier
 
+- **Remise portée à la banque longtemps après le bordereau** — un bordereau préparé un jour et porté à la banque plusieurs semaines plus tard est maintenant reconnu à l'import du relevé : Solde compare la ligne de la banque à la date du bordereau **et** au jour où vous l'avez confirmé.
+  Quand Solde ne peut pas rattacher seul une remise du relevé à son bordereau, la fenêtre d'import le dit et liste ces remises sous **Remises à rattacher** : ouvrez **Rattacher à un bordereau enregistré** sur la ligne du relevé.
+  La ligne qu'un bordereau confirmé ajoute au compte affiche **Attend le relevé** au lieu du bouton **Rapprocher** : elle se rapproche en la rattachant à la ligne du relevé, jamais seule, sinon la remise compterait deux fois dans le solde.
+  Une telle ligne déjà rapprochée à la main peut maintenant être rattachée à sa ligne du relevé, ou dé-rapprochée.
+
 - **Remises et relevé bancaire** — à l'import d'un relevé, une remise de chèques n'est plus rattachée par erreur à un bordereau d'espèces du même montant, et inversement. L'action **Rattacher à un bordereau enregistré** ne propose plus que des bordereaux de la même nature que la ligne.
 
 - **Annuler un règlement en espèces** — l'annulation reste possible tant que les espèces sont en caisse. Dès qu'une remise d'espèces datée du jour du règlement ou après est confirmée, l'argent est considéré comme parti à la banque : l'annulation est refusée et la fenêtre l'explique, pour éviter de retirer de la caisse un montant qui n'y est plus.
