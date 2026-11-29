@@ -85,11 +85,27 @@ vi.mock('../../stores/listLimit', () => ({
 
 const routeMock: { query: Record<string, string | undefined> } = { query: {} }
 const routerReplace = vi.fn()
+const routerPush = vi.fn()
 
-vi.mock('vue-router', () => ({
-  useRoute: () => routeMock,
-  useRouter: () => ({ replace: routerReplace }),
-}))
+vi.mock('vue-router', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    useRoute: () => routeMock,
+    useRouter: () => ({ replace: routerReplace, push: routerPush }),
+    // Renders the target as data so a test can read where the link leads.
+    RouterLink: defineComponent({
+      props: { to: { type: Object, required: true } },
+      setup(props, { attrs, slots }) {
+        return () =>
+          h(
+            'a',
+            { 'data-testid': attrs['data-testid'], 'data-to': JSON.stringify(props.to) },
+            slots.default?.(),
+          )
+      },
+    }),
+  }
+})
 
 import PaymentsView from '../../views/PaymentsView.vue'
 import {
@@ -450,6 +466,83 @@ describe('PaymentsView', () => {
 
     expect(wrapper.text()).toContain('VIR MME JAECK DIE')
     expect(wrapper.text()).toContain('2025-0142')
+  })
+
+  it('links a client invoice number to the client invoice', async () => {
+    const wrapper = mountView()
+    await flushView()
+
+    const link = wrapper.get('[data-testid="payment-invoice-link"]')
+    expect(link.text()).toBe('2025-0142')
+    expect(JSON.parse(link.attributes('data-to') ?? '')).toEqual({
+      name: 'invoices-client',
+      query: { invoiceId: '10' },
+    })
+  })
+
+  it('links a supplier invoice number to the supplier invoice', async () => {
+    mockListPaymentsWithCount.mockResolvedValue({
+      items: [{ ...paymentFixture, invoice_id: 33, invoice_number: 'FF-2025-007', invoice_type: 'fournisseur' }],
+      total: 1,
+    })
+
+    const wrapper = mountView()
+    await flushView()
+
+    const link = wrapper.get('[data-testid="payment-invoice-link"]')
+    expect(link.text()).toBe('FF-2025-007')
+    expect(JSON.parse(link.attributes('data-to') ?? '')).toEqual({
+      name: 'invoices-supplier',
+      query: { invoiceId: '33' },
+    })
+  })
+
+  it('shows no invoice link nor menu entry for a payment without a known invoice', async () => {
+    mockListPaymentsWithCount.mockResolvedValue({
+      items: [{ ...paymentFixture, invoice_number: null, invoice_type: null }],
+      total: 1,
+    })
+
+    const wrapper = mountView()
+    await flushView()
+
+    expect(wrapper.find('[data-testid="payment-invoice-link"]').exists()).toBe(false)
+    expect(wrapper.find('[title="payments.view_invoice"]').exists()).toBe(false)
+  })
+
+  it('offers "view invoice" in the row menu, also to non-admin users', async () => {
+    authStoreMock.isAdmin = false
+
+    const wrapper = mountView()
+    await flushView()
+
+    await wrapper.get('[title="payments.view_invoice"]').trigger('click')
+
+    expect(routerPush).toHaveBeenCalledWith({
+      name: 'invoices-client',
+      query: { invoiceId: '10' },
+    })
+    expect(wrapper.find('[title="payments.cancel_action"]').exists()).toBe(false)
+  })
+
+  it('links the invoice number on the mobile card too', async () => {
+    const matchMedia = window.matchMedia
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+    try {
+      const wrapper = mountView()
+      await flushView()
+
+      const link = wrapper.get('[data-testid="payment-invoice-link"]')
+      expect(link.text()).toBe('2025-0142')
+      expect(wrapper.find('.data-row').exists()).toBe(false)
+    } finally {
+      window.matchMedia = matchMedia
+    }
   })
 
   it('leaves the reference column empty when there is no reference', async () => {

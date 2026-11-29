@@ -305,6 +305,9 @@ Le format de numérotation est configurable par l'administrateur (ex. `2026-001`
 
 **Paiements** → liste des paiements reçus, filtrés par exercice.
 
+Le numéro de facture de chaque paiement est un lien : un clic ouvre la facture, même si elle date de l'exercice précédent.
+Le menu **⋯** de la ligne propose aussi **Voir la facture**.
+
 ### Encoder un paiement
 
 Le bouton **Nouveau paiement**, en haut de l'écran **Paiements** (sur ordinateur comme sur téléphone), ouvre le même assistant que la tuile **Encoder un paiement** du tableau de bord.
