@@ -106,7 +106,13 @@
             </div>
             <div class="app-mobile-card-row" v-if="data.invoice_number">
               <span class="app-mobile-card-label">{{ t('payments.invoice') }} :</span>
-              <span class="app-mobile-card-value">{{ data.invoice_number }}</span>
+              <RouterLink
+                v-if="invoiceRoute(data)"
+                :to="invoiceRoute(data)!"
+                class="app-mobile-card-value payments-invoice-link"
+                data-testid="payment-invoice-link"
+              >{{ data.invoice_number }}</RouterLink>
+              <span v-else class="app-mobile-card-value">{{ data.invoice_number }}</span>
             </div>
             <div class="app-mobile-card-row">
               <Tag :value="t(`payments.methods.${data.method}`)" />
@@ -215,7 +221,15 @@
           :show-filter-match-modes="false"
           :show-add-button="false"
         >
-          <template #body="{ data }">{{ data.invoice_number ?? '' }}</template>
+          <template #body="{ data }">
+            <RouterLink
+              v-if="invoiceRoute(data)"
+              :to="invoiceRoute(data)!"
+              class="payments-invoice-link"
+              data-testid="payment-invoice-link"
+            >{{ data.invoice_number }}</RouterLink>
+            <template v-else>{{ data.invoice_number ?? '' }}</template>
+          </template>
           <template #filter="{ filterModel }">
             <InputText v-model="filterModel.value" :placeholder="t('payments.invoice')" />
           </template>
@@ -402,7 +416,7 @@ import Tag from 'primevue/tag'
 import ToggleButton from 'primevue/togglebutton'
 import { useToast } from 'primevue/usetoast'
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { getErrorDetail } from '@/utils/errorUtils'
 import {
@@ -586,17 +600,39 @@ function paymentPrimaryAction(payment: Payment): RowAction {
   }
 }
 
-// Cancelling destroys the payment and its accounting entries — admins only.
+/**
+ * Where the payment's invoice opens, or null when the invoice is unknown.
+ *
+ * The invoice views open the invoice named by `?invoiceId=` and then drop the parameter.
+ */
+function invoiceRoute(payment: Payment): RouteLocationRaw | null {
+  if (!payment.invoice_id || !payment.invoice_type) return null
+  return {
+    name: payment.invoice_type === 'client' ? 'invoices-client' : 'invoices-supplier',
+    query: { invoiceId: String(payment.invoice_id) },
+  }
+}
+
 function paymentMenuItems(payment: Payment): MenuItem[] {
-  if (!authStore.isAdmin) return []
-  return [
-    {
+  const items: MenuItem[] = []
+  const target = invoiceRoute(payment)
+  if (target) {
+    items.push({
+      label: t('payments.view_invoice'),
+      icon: 'pi pi-file',
+      command: () => void router.push(target),
+    })
+  }
+  // Cancelling destroys the payment and its accounting entries — admins only.
+  if (authStore.isAdmin) {
+    items.push({
       label: t('payments.cancel_action'),
       icon: 'pi pi-trash',
       class: 'app-row-actions-danger',
       command: () => openCancelDialog(payment),
-    },
-  ]
+    })
+  }
+  return items
 }
 
 async function openCancelDialog(payment: Payment): Promise<void> {
@@ -775,6 +811,12 @@ onMounted(async () => {
 <style scoped>
 .payments-table__actions {
   width: 8rem;
+}
+
+.payments-invoice-link {
+  color: var(--p-primary-color);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .payments-status--transit {

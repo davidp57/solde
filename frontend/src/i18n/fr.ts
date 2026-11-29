@@ -710,6 +710,7 @@ export default {
     deleted: 'Paiement supprimé.',
     confirm_delete: 'Supprimer ce paiement de {amount} € ?',
     cancel_action: 'Annuler ce règlement',
+    view_invoice: 'Voir la facture',
     cancel_title: 'Annuler un règlement',
     cancel_loading: 'Vérification en cours…',
     cancel_intro:
