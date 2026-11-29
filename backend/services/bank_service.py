@@ -6,13 +6,14 @@ import json
 import logging
 import re
 from calendar import monthrange
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Protocol
 
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, func, insert, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from backend.models.accounting_entry import AccountingEntry, EntrySourceType
 from backend.models.bank import (
@@ -36,6 +37,7 @@ from backend.schemas.bank import (
     DepositCreate,
     DepositUpdate,
 )
+from backend.services import cheque_grouping
 from backend.services import payment as payment_service
 from backend.services.bank_import import detect_transaction_category
 from backend.services.fiscal_year_service import find_fiscal_year_for_date
@@ -1247,6 +1249,62 @@ async def get_bank_balance(db: AsyncSession) -> dict[str, Decimal]:
 # ---------------------------------------------------------------------------
 
 
+#: Refusal code of a deposit selection that takes only part of a cheque.
+DEPOSIT_PARTIAL_CHEQUE = "DEPOSIT_PARTIAL_CHEQUE"
+
+
+class DepositSelectionError(ValueError):
+    """Raised when a cheques deposit selection is refused, carrying a machine-readable code."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+async def _ensure_whole_cheques(
+    db: AsyncSession,
+    selected_ids: Collection[int],
+    selected_payments: Sequence[Payment],
+    *,
+    deposit_id: int | None = None,
+) -> None:
+    """Refuse a selection that takes only some payments of one cheque.
+
+    A cheque settling several invoices is several payments sharing its number (see
+    :mod:`backend.services.cheque_grouping`); it goes to the bank whole.  The
+    payments that must come along are its cheque payments still free, plus those
+    already on the slip being edited.  A sibling deposited or on another slip
+    (older data) is out of reach and does not block.
+    """
+    numbers = {(p.cheque_number or "").strip() for p in selected_payments} - {""}
+    if not numbers:
+        return
+    reachable: ColumnElement[bool] = Payment.deposited.is_(False) & Payment.in_deposit.is_(False)
+    if deposit_id is not None:
+        reachable = or_(
+            reachable,
+            Payment.id.in_(
+                select(deposit_payments.c.payment_id).where(
+                    deposit_payments.c.deposit_id == deposit_id
+                )
+            ),
+        )
+    result = await db.execute(
+        select(Payment.id, Payment.cheque_number).where(
+            Payment.method == PaymentMethod.CHEQUE,
+            func.trim(Payment.cheque_number).in_(numbers),
+            reachable,
+        )
+    )
+    available = [(int(pid), number) for pid, number in result.all()]
+    split = cheque_grouping.find_partial_cheques(selected_ids, available)
+    if split:
+        raise DepositSelectionError(
+            DEPOSIT_PARTIAL_CHEQUE,
+            "a cheque is deposited whole: select every payment of cheque(s) " + ", ".join(split),
+        )
+
+
 async def create_deposit(db: AsyncSession, payload: DepositCreate) -> Deposit:
     """Create a deposit slip.
 
@@ -1282,6 +1340,8 @@ async def create_deposit(db: AsyncSession, payload: DepositCreate) -> Deposit:
             raise ValueError(
                 f"payments {ids} are already deposited or assigned to another deposit slip"
             )
+
+        await _ensure_whole_cheques(db, payload.payment_ids, payments)
 
         total_amount = sum((p.amount for p in payments), Decimal("0"))
 
@@ -1373,6 +1433,7 @@ async def update_deposit(db: AsyncSession, deposit_id: int, payload: DepositUpda
                     raise ValueError(
                         f"payments {[p.id for p in busy]} are already assigned to another deposit"
                     )
+                await _ensure_whole_cheques(db, new_set, new_payments, deposit_id=deposit_id)
 
             # Remove payments no longer selected
             to_remove = current_set - new_set
@@ -1556,6 +1617,16 @@ async def get_deposit_payment_ids(db: AsyncSession, deposit_id: int) -> list[int
         select(deposit_payments.c.payment_id).where(deposit_payments.c.deposit_id == deposit_id)
     )
     return [row[0] for row in result.all()]
+
+
+async def count_deposit_cheques(db: AsyncSession, deposit_id: int) -> int:
+    """Return the number of distinct cheques on a slip (see :mod:`cheque_grouping`)."""
+    result = await db.execute(
+        select(Payment.id, Payment.cheque_number)
+        .join(deposit_payments, deposit_payments.c.payment_id == Payment.id)
+        .where(deposit_payments.c.deposit_id == deposit_id)
+    )
+    return cheque_grouping.count_cheques((int(pid), number) for pid, number in result.all())
 
 
 async def get_deposit_id_for_payment(db: AsyncSession, payment_id: int) -> int | None:

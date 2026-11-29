@@ -99,10 +99,10 @@
             <h3 class="app-dialog-section__title">{{ t('bank.deposit_selection_title') }}</h3>
             <p class="app-dialog-section__copy">{{ t('bank.deposit_selection_subtitle') }}</p>
           </div>
-          <Message v-if="availablePayments.length === 0" severity="warn">
+          <Message v-if="chequeGroups.length === 0" severity="warn">
             {{ t('bank.deposit_empty') }}
           </Message>
-          <p v-if="availablePayments.length === 0" class="app-dialog-note">
+          <p v-if="chequeGroups.length === 0" class="app-dialog-note">
             {{ t('bank.deposit_empty_hint') }}
           </p>
           <div v-else class="app-dialog-list">
@@ -115,20 +115,15 @@
                 @click="toggleSelectAll"
               />
             </div>
+            <!-- One row and one checkbox per cheque: a cheque settling several
+                 invoices goes to the bank whole. -->
             <label
-              v-for="p in availablePayments"
-              :key="p.id"
+              v-for="group in chequeGroups"
+              :key="group.key"
               class="app-dialog-list__item bank-payment-option"
             >
-              <Checkbox v-model="form.payment_ids" :value="p.id" />
-              <span class="app-dialog-list__meta">
-                <span class="app-dialog-list__title">
-                  {{ formatDisplayDate(p.date) }} — {{ formatAmount(p.amount) }}
-                </span>
-                <span class="app-dialog-list__caption">{{
-                  t(`payments.methods.${p.method}`)
-                }}</span>
-              </span>
+              <Checkbox v-model="form.cheque_keys" :value="group.key" />
+              <BankChequeGroupLabel :group="group" />
             </label>
           </div>
         </section>
@@ -165,8 +160,10 @@ import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
 import { useToast } from 'primevue/usetoast'
-import { createDeposit, type CashCountPrefill, type DenominationLine, type Payment } from '@/api/bank'
-import { formatDisplayDate } from '@/utils/format'
+import BankChequeGroupLabel from './BankChequeGroupLabel.vue'
+import { createDeposit, type CashCountPrefill, type DenominationLine } from '@/api/bank'
+import type { Payment } from '@/api/payments'
+import { groupCheques, paymentIdsOfCheques } from '@/utils/cheques'
 
 const props = defineProps<{
   visible: boolean
@@ -185,7 +182,7 @@ const form = ref({
   date: new Date(),
   type: 'cheques' as 'cheques' | 'especes',
   bank_reference: '',
-  payment_ids: [] as number[],
+  cheque_keys: [] as string[],
   denominations: [] as DenominationLine[],
 })
 
@@ -194,22 +191,18 @@ const depositTypeOptions = [
   { label: t('bank.deposit_types.especes'), value: 'especes' },
 ]
 
-const availablePayments = computed(() => {
-  return props.payments.filter((p) => p.method === 'cheque')
-})
+const chequeGroups = computed(() =>
+  groupCheques(props.payments.filter((p) => p.method === 'cheque')),
+)
 
 const allSelected = computed(
   () =>
-    availablePayments.value.length > 0 &&
-    availablePayments.value.every((p) => form.value.payment_ids.includes(p.id)),
+    chequeGroups.value.length > 0 &&
+    chequeGroups.value.every((g) => form.value.cheque_keys.includes(g.key)),
 )
 
 function toggleSelectAll(): void {
-  if (allSelected.value) {
-    form.value.payment_ids = []
-  } else {
-    form.value.payment_ids = availablePayments.value.map((p) => p.id)
-  }
+  form.value.cheque_keys = allSelected.value ? [] : chequeGroups.value.map((g) => g.key)
 }
 
 const denominationTotal = computed(() =>
@@ -223,7 +216,7 @@ const canSubmit = computed(() => {
   if (form.value.type === 'especes') {
     return denominationTotal.value > 0
   }
-  return form.value.payment_ids.length > 0
+  return form.value.cheque_keys.length > 0
 })
 
 function formatAmount(value: string | number): string {
@@ -249,7 +242,7 @@ watch(
   () => form.value.type,
   () => {
     if (_isPrefilling) return
-    form.value.payment_ids = []
+    form.value.cheque_keys = []
     form.value.denominations = []
   },
 )
@@ -264,7 +257,7 @@ watch(
       date: new Date(p.date + 'T00:00:00'),
       type: 'especes',
       bank_reference: '',
-      payment_ids: [],
+      cheque_keys: [],
       denominations: [...p.denominations],
     }
     await nextTick()
@@ -293,7 +286,7 @@ async function submit(): Promise<void> {
       await createDeposit({
         date: toIsoDate(form.value.date),
         type: 'cheques',
-        payment_ids: form.value.payment_ids,
+        payment_ids: paymentIdsOfCheques(chequeGroups.value, form.value.cheque_keys),
         bank_reference: form.value.bank_reference || null,
       })
     }

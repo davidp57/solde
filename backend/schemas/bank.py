@@ -204,6 +204,8 @@ class DepositRead(BaseModel):
     confirmed: bool
     confirmed_date: _Date | None
     payment_ids: list[int] = []
+    #: Distinct cheques on the slip — one cheque may settle several invoices (payments).
+    cheque_count: int = 0
 
     model_config = {"from_attributes": True}
 

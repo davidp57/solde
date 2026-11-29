@@ -96,6 +96,8 @@ export interface Deposit {
   confirmed: boolean
   confirmed_date: string | null
   payment_ids: number[]
+  /** Distinct cheques on the slip — one cheque may settle several invoices. */
+  cheque_count: number
 }
 
 export interface DenominationLine {

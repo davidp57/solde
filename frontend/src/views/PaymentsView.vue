@@ -445,6 +445,7 @@ import { useFiscalYearStore } from '@/stores/fiscalYear'
 import AppListLimitBanner from '@/components/ui/AppListLimitBanner.vue'
 import { useListLimitStore } from '@/stores/listLimit'
 import { formatDisplayDate } from '@/utils/format'
+import { countCheques } from '@/utils/cheques'
 import { collectActiveFilterLabels } from '../composables/activeFilterLabels'
 import { useBreakpoints } from '../composables/useBreakpoints'
 import { useTableExport, type ExportColumn } from '@/composables/useTableExport'
@@ -539,8 +540,9 @@ const totalAmount = computed(() =>
 const averageAmount = computed(() =>
   filtered.value.length ? totalAmount.value / filtered.value.length : 0,
 )
-const chequesToDepositCount = computed(
-  () => filtered.value.filter((p) => p.method === 'cheque' && !p.deposited && !p.in_deposit).length,
+// One cheque may settle several invoices: count cheques, not payments.
+const chequesToDepositCount = computed(() =>
+  countCheques(filtered.value.filter((p) => p.method === 'cheque' && !p.deposited && !p.in_deposit)),
 )
 const chequesToDepositAmount = computed(() =>
   filtered.value

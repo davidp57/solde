@@ -344,7 +344,7 @@ async def compute_signals(db: AsyncSession, *, period: str) -> dict[str, dict[st
     from backend.models.cash import CashCount  # noqa: PLC0415
     from backend.models.payment import Payment, PaymentMethod  # noqa: PLC0415
     from backend.models.salary import Salary  # noqa: PLC0415
-    from backend.services import cash_service  # noqa: PLC0415
+    from backend.services import cash_service, cheque_grouping  # noqa: PLC0415
     from backend.services import settings as settings_service  # noqa: PLC0415
 
     signals: dict[str, dict[str, Any]] = {}
@@ -411,17 +411,18 @@ async def compute_signals(db: AsyncSession, *, period: str) -> dict[str, dict[st
     cash_balance = await cash_service.get_cash_balance(db)
     signals[ChecklistSignal.PENDING_CASH.value] = {"amount": str(cash_balance)}
 
+    # One cheque may settle several invoices: count cheques, sum payments.
     cheques = await db.execute(
-        select(func.count(Payment.id), func.coalesce(func.sum(Payment.amount), 0)).where(
+        select(Payment.id, Payment.cheque_number, Payment.amount).where(
             Payment.method == PaymentMethod.CHEQUE,
             Payment.deposited.is_(False),
             Payment.in_deposit.is_(False),
         )
     )
-    cheque_count, cheque_total = cheques.one()
+    cheque_rows = cheques.all()
     signals[ChecklistSignal.PENDING_CHEQUES.value] = {
-        "count": cheque_count,
-        "amount": str(Decimal(str(cheque_total))),
+        "count": cheque_grouping.count_cheques((pid, number) for pid, number, _ in cheque_rows),
+        "amount": str(sum((Decimal(str(amount)) for *_, amount in cheque_rows), Decimal("0"))),
     }
 
     app_settings = await settings_service.get_settings(db)
