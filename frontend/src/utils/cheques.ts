@@ -67,3 +67,11 @@ export function paymentIdsOfCheques(groups: readonly ChequeGroup[], keys: readon
   const wanted = new Set(keys)
   return groups.filter((g) => wanted.has(g.key)).flatMap((g) => g.paymentIds)
 }
+
+/** Cheques on a deposit slip, or null for a cash slip, which holds no cheques. */
+export function depositChequeCount(deposit: {
+  type: 'cheques' | 'especes'
+  cheque_count: number
+}): number | null {
+  return deposit.type === 'cheques' ? deposit.cheque_count : null
+}
