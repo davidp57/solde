@@ -991,7 +991,7 @@ export default {
       'Constituez un bordereau propre en regroupant les paiements encore en attente de remise.',
     deposit_selection_title: 'Paiements à inclure',
     deposit_selection_subtitle:
-      'Sélectionnez les règlements à intégrer dans ce bordereau avant l’enregistrement.',
+      'Sélectionnez les chèques à intégrer dans ce bordereau. Un chèque qui règle plusieurs factures se remet en entier.',
     deposit_empty: 'Aucun paiement en attente de remise en banque.',
     deposit_empty_hint: 'Dès que des règlements non remis existent, ils apparaissent ici.',
     deposit_select_all: 'Tout sélectionner',
@@ -1127,7 +1127,11 @@ export default {
     deposit_actions_title: 'Gérer le bordereau',
     deposit_actions_intro: 'Modifiez la sélection si nécessaire, puis choisissez une action.',
     deposit_actions_cheques_hint: 'Décochez les chèques à retirer du bordereau.',
-    deposit_actions_cheque_num: 'Chèque n° {n}',
+    // One row per cheque in the deposit dialogs (a cheque may settle several invoices).
+    cheque_group_title: 'Chèque n° {n} — {amount}',
+    cheque_group_title_no_number: 'Chèque sans numéro — {amount}',
+    cheque_group_invoices: '({count} factures)',
+    cheque_group_invoice: 'Facture {n}',
     deposit_actions_selected_total: 'Total sélectionné : {amount}',
     deposit_actions_empty_warning: 'Le bordereau doit contenir au moins un chèque.',
     deposit_actions_save_changes: 'Valider les changements',
@@ -2612,6 +2616,8 @@ export default {
       'La date, le montant et le compte ne se modifient que sur une opération saisie à la main ; une ligne de relevé importée garde ceux de la banque.',
     BANK_RESOURCE_NOT_FOUND: 'Ressource bancaire introuvable.',
     DEPOSIT_NOT_FOUND: 'Bordereau introuvable.',
+    DEPOSIT_PARTIAL_CHEQUE:
+      'Un chèque se remet en entier : sélectionnez tous les règlements qui portent son numéro.',
     CASH_ENTRY_NOT_FOUND: 'Écriture de caisse introuvable.',
     CASH_ENTRY_NOT_MANUAL: 'Seules les opérations de caisse saisies à la main peuvent être supprimées.',
     CONTACT_NOT_FOUND: 'Contact introuvable.',
