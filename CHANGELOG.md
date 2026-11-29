@@ -11,6 +11,8 @@ Ce projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [1.20.0] — 2026-11-29
+
 ### Ajouté
 - **Bouton « Nouveau paiement » dans la vue Paiements** (BIZ-266). La vue Paiements n'avait aucun point d'entrée pour créer un règlement, ni sur ordinateur ni sur téléphone. Un bouton principal dans l'en-tête ouvre l'assistant `QuickPaymentWizard`, le même que la carte « Encoder un paiement » du tableau de bord. L'assistant émet désormais `saved` après chaque paiement enregistré, et la vue recharge sa liste. La route accepte `?create=1` pour ouvrir l'assistant, comme les factures.
 - **Ouvrir la facture d'un paiement en un clic** (BIZ-267). Dans la vue Paiements, le numéro de facture est désormais un lien, dans le tableau comme sur la carte téléphone, et le menu de la ligne propose « Voir la facture ». Le lien ouvre la facture dans la vue clients ou fournisseurs selon son type, par `?invoiceId=`. Les deux vues de factures chargent maintenant la facture demandée quand leur liste, filtrée par exercice, ne la contient pas : sans cela, la facture d'un exercice réglée sur l'exercice suivant ne s'ouvrait pas, et le lien ne faisait rien. Le journal comptable, qui utilise déjà ce lien, en profite aussi.

@@ -1,7 +1,7 @@
 <!-- markdownlint-disable MD024 MD033 -->
 # Roadmap — Solde ⚖️
 
-> Last updated: 2026-10-24 — active branch `develop` — current version: 1.19.0 (release PR open)
+> Last updated: 2026-11-29 — active branch `develop` — current version: 1.20.0 (release PR open)
 
 > This roadmap is the source of truth for **sequencing** (what ships in which version).
 > For per-lot **scope + status**, see the backlog: [`.backlog/README.md`](../.backlog/README.md).
@@ -36,7 +36,8 @@
 | **1.9.0** | Lot RELANCES (invoice reminders) · Lot TABLE-FIT (table horizontal scroll) · Lot EDIT-OPS (manual bank ops guard) · Lot BK3 (non-regenerable PDF backups) | ✅ Released 2026-06-29 |
 | **1.9.1** | Lot SALARY-FIX (salary accounting entries) · TEC-215 (dashboard current month) | ✅ Released 2026-06-30 |
 | **1.10.0** | Lot PAY-CANCEL — cancel an uncashed client payment (BIZ-223/224) | ✅ Released 2026-08-03 |
-| **1.19.0** | Lots CHECKLIST + CHECKLIST-MSG (monthly bookkeeping session) · DEPOSIT-MERGE/-2 + DEPOSIT-ADOPT (no duplicate deposits) · UNRECONCILE · IMPORT-DUP · FY-ROLLOVER (fiscal-year closing & rollover fixes) · DOCS (documents space + preview) · AUDIT-LOG · ERROR-MESSAGES · PAY-GUARD · SCHEMA-DRIFT · ENTRY-NUMBER · PIN-DEPS · PYJWT · security audit fixes | 🔧 Release PR (→ main) |
+| **1.19.0** | Lots CHECKLIST + CHECKLIST-MSG (monthly bookkeeping session) · DEPOSIT-MERGE/-2 + DEPOSIT-ADOPT (no duplicate deposits) · UNRECONCILE · IMPORT-DUP · FY-ROLLOVER (fiscal-year closing & rollover fixes) · DOCS (documents space + preview) · AUDIT-LOG · ERROR-MESSAGES · PAY-GUARD · SCHEMA-DRIFT · ENTRY-NUMBER · PIN-DEPS · PYJWT · security audit fixes | ✅ Released 2026-10-24 |
+| **1.20.0** | Lots PAY-NEW (New payment button) · PAY-INVOICE-LINK (open a payment's invoice) · DEPOSIT-LATE (late deposit slips, no double count) · CHEQUE-UNIQUE (one cheque across several invoices) · DEPOSIT-CLEANUP (cheque column, client cheques only) · supplier bank transfer · review fixes #164 #165 #195 #196 #197 | 🔧 Release PR (→ main) |
 
 Test suite: **1412 backend + 301 frontend Vitest — 0 failures.**
 
