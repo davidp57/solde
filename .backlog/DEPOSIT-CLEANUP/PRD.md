@@ -1,6 +1,6 @@
 # Lot DEPOSIT-CLEANUP — Bordereaux de chèques : compter des chèques, refuser les chèques fournisseurs
 
-Status: 🔄 in-progress
+Status: ✅ done
 Branch: fix/deposit-cleanup → PR → develop
 
 ## Problem Statement
@@ -28,5 +28,5 @@ Deux défauts repérés pendant le lot CHEQUE-UNIQUE (PR #204) et laissés hors 
 
 | Ticket | Titre | Statut |
 |---|---|---|
-| [BIZ-274](tickets/01-deposit-cheque-count-column.md) | Colonne « Chèques » du tableau des bordereaux | 🔄 |
-| [BIZ-275](tickets/02-deposit-client-cheques-only.md) | Un bordereau ne prend que des chèques client | 🔄 |
+| [BIZ-274](tickets/01-deposit-cheque-count-column.md) | Colonne « Chèques » du tableau des bordereaux | ✅ |
+| [BIZ-275](tickets/02-deposit-client-cheques-only.md) | Un bordereau ne prend que des chèques client | ✅ |

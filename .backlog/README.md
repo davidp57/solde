@@ -49,7 +49,7 @@ générateur). Les artefacts sont créés à `⬜ ready`. Convention détaillée
 | [PAY-INVOICE-LINK](PAY-INVOICE-LINK/PRD.md) — ouvrir en un clic la facture d'un paiement depuis la vue Paiements (BIZ-267) | ✅ |
 | [DEPOSIT-LATE](DEPOSIT-LATE/PRD.md) — remise portée à la banque bien après la date du bordereau : fusion par la date de confirmation, signalement à l'import, ligne provisoire non rapprochable seule (BIZ-268→270) | ✅ |
 | [CHEQUE-UNIQUE](CHEQUE-UNIQUE/PRD.md) — un chèque qui règle plusieurs factures compte pour un seul chèque (comptages, bordereau insécable) ; lien « Vérifier la sauvegarde » de la checklist (BIZ-271→273) | ✅ |
-| [DEPOSIT-CLEANUP](DEPOSIT-CLEANUP/PRD.md) — bordereaux de chèques : colonne « Chèques » au lieu des règlements ; seuls les chèques client vont sur un bordereau (BIZ-274→275) | 🔄 |
+| [DEPOSIT-CLEANUP](DEPOSIT-CLEANUP/PRD.md) — bordereaux de chèques : colonne « Chèques » au lieu des règlements ; seuls les chèques client vont sur un bordereau (BIZ-274→275) | ✅ |
 
 ## Lots archivés
 

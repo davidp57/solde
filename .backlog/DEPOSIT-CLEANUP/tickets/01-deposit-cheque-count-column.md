@@ -1,6 +1,6 @@
 # BIZ-274 — Colonne « Chèques » du tableau des bordereaux
 
-Status: 🔄 in-progress
+Status: ✅ done
 Type: fix
 Files: `frontend/src/views/BankView.vue`, `frontend/src/i18n/fr.ts`, `frontend/src/i18n/en.ts`
 
@@ -12,8 +12,8 @@ Files: `frontend/src/views/BankView.vue`, `frontend/src/i18n/fr.ts`, `frontend/s
 
 ## Acceptance criteria
 
-- [ ] Un bordereau qui porte un chèque de 180 € en deux règlements affiche « 1 chèque(s) ».
-- [ ] Un bordereau d'espèces affiche « — ».
+- [x] Un bordereau qui porte un chèque de 180 € en deux règlements affiche « 1 chèque(s) ».
+- [x] Un bordereau d'espèces affiche « — ».
 
 ## Blocked by
 
