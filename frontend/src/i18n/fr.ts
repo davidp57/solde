@@ -989,7 +989,7 @@ export default {
       'Chargez un relevé bancaire au format CSV, OFX ou QIF pour importer rapidement plusieurs opérations.',
     deposit_intro:
       'Constituez un bordereau propre en regroupant les paiements encore en attente de remise.',
-    deposit_selection_title: 'Paiements à inclure',
+    deposit_selection_title: 'Chèques à inclure',
     deposit_selection_subtitle:
       'Sélectionnez les chèques à intégrer dans ce bordereau. Un chèque qui règle plusieurs factures se remet en entier.',
     deposit_empty: 'Aucun paiement en attente de remise en banque.',
