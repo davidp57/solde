@@ -11,7 +11,7 @@ Files: `backend/services/checklist_steps.py`, `tests/unit/test_checklist_service
 
 ## Acceptance criteria
 
-- [ ] Le lien de l'étape ouvre la Supervision système.
+- [x] Le lien de l'étape ouvre la Supervision système.
 
 ## Blocked by
 

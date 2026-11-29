@@ -23,6 +23,12 @@ Ce document présente les changements visibles dans l'application, version par v
 
 ### Trésorier
 
+- **Un chèque qui règle plusieurs factures compte pour un seul chèque** — quand un parent paie d'un seul chèque plusieurs factures, ce chèque apparaît maintenant sur une seule ligne dans les fenêtres de bordereau : « Chèque n° … — 180,00 € (2 factures) », avec le détail en dessous.
+  Une seule case le coche ou le décoche en entier : on ne remet pas la moitié d'un chèque.
+  Les compteurs « chèques à remettre » et le résumé des bordereaux en attente comptent les chèques, et non plus les règlements.
+
+- **Séance de comptabilité : le lien « Vérifier la sauvegarde » ouvre la Supervision système**, là où sont les sauvegardes, et non plus les Paramètres.
+
 - **Remise portée à la banque longtemps après le bordereau** — un bordereau préparé un jour et porté à la banque plusieurs semaines plus tard est maintenant reconnu à l'import du relevé : Solde compare la ligne de la banque à la date du bordereau **et** au jour où vous l'avez confirmé.
   Quand Solde ne peut pas rattacher seul une remise du relevé à son bordereau, la fenêtre d'import le dit et liste ces remises sous **Remises à rattacher** : ouvrez **Rattacher à un bordereau enregistré** sur la ligne du relevé.
   La ligne qu'un bordereau confirmé ajoute au compte affiche **Attend le relevé** au lieu du bouton **Rapprocher** : elle se rapproche en la rattachant à la ligne du relevé, jamais seule, sinon la remise compterait deux fois dans le solde.

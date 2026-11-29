@@ -525,6 +525,13 @@ Une remise en banque regroupe plusieurs paiements remis ensemble à la banque (l
 4. Saisir la date de remise et le montant total.
 5. Enregistrer.
 
+**Un chèque, une ligne.**
+Un chèque qui règle plusieurs factures (par exemple les cours de deux enfants, sur deux fiches) est saisi en plusieurs règlements qui portent le même numéro de chèque.
+La fenêtre du bordereau les réunit sur une seule ligne, « Chèque n° 20261107.01 — 180,00 € (2 factures) », avec le détail des règlements en dessous, et une seule case à cocher.
+Cocher la case prend tous les règlements du chèque ; la décocher les retire tous : on ne remet pas la moitié d'un chèque.
+Les compteurs de chèques (bordereaux en attente, « Chèques à remettre » de l'écran Paiements et de la séance de comptabilité) comptent les chèques, pas les règlements.
+Un règlement par chèque saisi sans numéro compte pour un chèque à lui seul.
+
 **Confirmer la remise** (quand le bordereau part à la banque) crédite immédiatement le compte : une opération est ajoutée au journal bancaire, sans attendre le relevé. Si le relevé a déjà été importé et contient ce mouvement, l'application **reprend cette opération** au lieu d'en créer une seconde : elle la renomme du nom du bordereau et la marque rapprochée. Rien à nettoyer, et le solde ne monte jamais à tort. Cette opération porte **la date du bordereau**, celle à laquelle vous avez porté les chèques ou les espèces à la banque — et non la date du jour où vous confirmez, qui peut arriver plusieurs jours plus tard.
 
 Quand vous importerez ensuite le relevé, la banque apportera ce même mouvement avec sa propre référence. L'application le **reconnaît et complète l'opération existante** au lieu d'en créer une seconde — le message de fin d'import indique combien de remises ont été rapprochées de cette façon. Vous n'avez donc rien à supprimer.
@@ -769,7 +776,7 @@ La liste suit un principe : **regrouper tout ce qui se fait dans l'application a
 4. **Relevé** — importer, vérifier les catégories, créer les règlements clients depuis les virements reçus, rapprocher, comparer le solde.
 5. **Caisse** — encoder les règlements fournisseurs payés en espèces, enregistrer les mouvements divers, **puis** compter la caisse. Le comptage vient en dernier : compter avant d'avoir tout saisi reviendrait à comparer le tiroir à un total périmé.
 6. **Bordereaux de remise** — bordereau d'espèces, bordereau de chèques. Ils se préparent dans l'écran **Banque**, pas dans l'écran Caisse ; le dépôt lui-même se fait plus tard.
-7. **Clôture** — vérifier la sauvegarde, clôturer la séance.
+7. **Clôture** — vérifier la sauvegarde (le lien ouvre la **Supervision système**, où sont les sauvegardes), clôturer la séance.
 
 Les étapes précédées d'une flèche **⇢** se font **hors de l'application** : rien ici ne peut les constater, c'est à vous de les cocher.
 

@@ -12,9 +12,9 @@ Files: `backend/services/cheque_grouping.py`, `backend/services/bank_service.py`
 
 ## Acceptance criteria
 
-- [ ] Un chèque de 180 € en deux règlements (128 € + 52 €) compte pour 1 chèque, montant 180 €, partout.
-- [ ] Deux règlements sans numéro comptent pour 2 chèques ; deux numéros qui ne diffèrent que par des espaces comptent pour 1.
-- [ ] Créer ou modifier un bordereau avec un seul des deux règlements : 422 `DEPOSIT_PARTIAL_CHEQUE`, rien n'est modifié.
+- [x] Un chèque de 180 € en deux règlements (128 € + 52 €) compte pour 1 chèque, montant 180 €, partout.
+- [x] Deux règlements sans numéro comptent pour 2 chèques ; deux numéros qui ne diffèrent que par des espaces comptent pour 1.
+- [x] Créer ou modifier un bordereau avec un seul des deux règlements : 422 `DEPOSIT_PARTIAL_CHEQUE`, rien n'est modifié.
 
 ## Blocked by
 

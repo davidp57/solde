@@ -12,8 +12,8 @@ Files: `frontend/src/components/bank/BankNewDepositDialog.vue`, `frontend/src/co
 
 ## Acceptance criteria
 
-- [ ] Le chèque de 180 € en deux règlements s'affiche sur une ligne avec une seule case.
-- [ ] Cocher la case envoie les deux `payment_ids` ; la décocher les retire tous les deux.
+- [x] Le chèque de 180 € en deux règlements s'affiche sur une ligne avec une seule case.
+- [x] Cocher la case envoie les deux `payment_ids` ; la décocher les retire tous les deux.
 
 ## Blocked by
 

@@ -16,6 +16,14 @@ Ce projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/).
 - **Ouvrir la facture d'un paiement en un clic** (BIZ-267). Dans la vue Paiements, le numéro de facture est désormais un lien, dans le tableau comme sur la carte téléphone, et le menu de la ligne propose « Voir la facture ». Le lien ouvre la facture dans la vue clients ou fournisseurs selon son type, par `?invoiceId=`. Les deux vues de factures chargent maintenant la facture demandée quand leur liste, filtrée par exercice, ne la contient pas : sans cela, la facture d'un exercice réglée sur l'exercice suivant ne s'ouvrait pas, et le lien ne faisait rien. Le journal comptable, qui utilise déjà ce lien, en profite aussi.
 
 ### Corrigé
+- **Un chèque qui règle plusieurs factures compte pour un seul chèque** (lot CHEQUE-UNIQUE, BIZ-271→272).
+  Cas réel : le chèque n° `20261107.01` de 180 € règle deux factures, saisi en deux règlements de 128 € et 52 € ; le bordereau l'affichait comme deux chèques, avec deux cases.
+  La règle de regroupement vit à un seul endroit par couche, `backend/services/cheque_grouping.py` et `frontend/src/utils/cheques.ts` : un chèque = les règlements par chèque de même `cheque_number` après `trim`, sans tenir compte du contact ; un règlement sans numéro est un chèque à lui seul.
+  Le signal `PENDING_CHEQUES` de la checklist, `DepositRead.cheque_count` (résumé des bordereaux en attente) et l'indicateur « Chèques à remettre » de la vue Paiements comptent les chèques ; les montants restent des sommes de règlements.
+  Les fenêtres « Nouveau bordereau » et « Gérer le bordereau » affichent une ligne et une case par chèque ; un bordereau qui ne contient qu'une partie d'un chèque (données antérieures) l'affiche coché et le complète à l'enregistrement.
+  L'API refuse une sélection qui ne prend qu'une partie des règlements disponibles d'un chèque, à la création comme à la modification d'un bordereau : `422 DEPOSIT_PARTIAL_CHEQUE`.
+  Un règlement du même chèque déjà remis ou placé sur un autre bordereau n'est pas exigé.
+- **Checklist : « Vérifier la sauvegarde » ouvre la Supervision système** (BIZ-273). L'étape `check_backup` pointait vers les Paramètres (`route="settings"`) ; elle ouvre désormais `system`, où sont les sauvegardes.
 - **Une remise portée à la banque bien après la date de son bordereau n'est plus comptée deux fois** (lot DEPOSIT-LATE, BIZ-268→270).
   Cas réel du 29/11/2026 : deux bordereaux datés des 25 et 26/10, confirmés le 17/11, ont gonflé le solde du compte courant de 386 €.
   La fusion automatique de la ligne du relevé avec la ligne provisoire du bordereau mesurait sa fenêtre de 10 jours autour de la seule date du bordereau ; elle accepte maintenant aussi la date de confirmation, retrouvée depuis la ligne provisoire (`find_deposit_id_for_transaction`).
