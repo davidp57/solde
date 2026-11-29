@@ -94,6 +94,7 @@ function payment(id: number, amount: string, cheque: string | null, invoice: str
     id,
     invoice_id: id * 10,
     invoice_number: invoice,
+    invoice_type: 'client' as 'client' | 'fournisseur',
     contact_id: id,
     contact_name: `Contact ${id}`,
     amount,
@@ -112,6 +113,7 @@ function payment(id: number, amount: string, cheque: string | null, invoice: str
 const half1 = payment(1, '128.00', '20261107.01', 'F-2026-901')
 const half2 = payment(2, '52.00', '20261107.01', 'F-2026-902')
 const other = payment(3, '40.00', 'OTHER-1', 'F-2026-903')
+const supplier = { ...payment(4, '75.00', 'SUPP-1', 'FF-2026-904'), invoice_type: 'fournisseur' as const }
 
 function findButton(wrapper: ReturnType<typeof mount>, label: string) {
   const button = wrapper.findAll('button').find((b) => b.text() === label)
@@ -223,6 +225,36 @@ describe('BankDepositActionsDialog', () => {
     await flushPromises()
 
     expect(updateDeposit).toHaveBeenCalledWith(8, { payment_ids: [1, 2] })
+  })
+
+  it('does not offer a supplier cheque', async () => {
+    // Same rule as « Nouveau bordereau »: only cheques received from clients.
+    listPayments.mockResolvedValue([{ ...other, in_deposit: true }, supplier])
+    const wrapper = mount(BankDepositActionsDialog, {
+      props: { visible: true, deposit: { ...deposit, payment_ids: [3], cheque_count: 1 } },
+      global: { stubs },
+    })
+    await flushPromises()
+
+    expect(wrapper.findAll('.cheque-checkbox')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('FF-2026-904')
+  })
+
+  it('drops a supplier cheque an older slip still holds', async () => {
+    listPayments.mockResolvedValue([
+      { ...other, in_deposit: true },
+      { ...supplier, in_deposit: true },
+    ])
+    const wrapper = mount(BankDepositActionsDialog, {
+      props: { visible: true, deposit: { ...deposit, payment_ids: [3, 4], cheque_count: 2 } },
+      global: { stubs },
+    })
+    await flushPromises()
+
+    await findButton(wrapper, 'bank.deposit_actions_save_changes').trigger('click')
+    await flushPromises()
+
+    expect(updateDeposit).toHaveBeenCalledWith(8, { payment_ids: [3] })
   })
 })
 
