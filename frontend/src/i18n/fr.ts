@@ -1156,6 +1156,12 @@ export default {
     import_duplicates_title: 'Doublons probables ({n})',
     import_duplicates_intro:
       'Ces opérations importées ressemblent à des opérations déjà enregistrées : même compte, même montant, à quelques jours près. Elles ont bien été importées — comparez-les et supprimez celle qui est en trop, ou laissez les deux si ce sont bien deux mouvements distincts.',
+    import_pending_deposits_suffix:
+      ' {p} remise(s) du relevé n’ont pas pu être rattachées à leur bordereau.',
+    import_pending_deposits_title: 'Remises à rattacher ({n})',
+    import_pending_deposits_intro:
+      'Ces remises du relevé correspondent à un bordereau déjà confirmé, mais Solde n’a pas pu les rattacher seul. Tant qu’elles ne le sont pas, la remise compte deux fois dans le solde. Dans la liste des opérations, ouvrez « Rattacher à un bordereau enregistré » sur la ligne du relevé.',
+    import_pending_deposits_waiting: 'Bordereau',
     import_duplicates_pair: 'Doublon {n}',
     import_duplicates_imported: 'Importée',
     import_duplicates_existing: 'Déjà présente',
@@ -1172,6 +1178,9 @@ export default {
     },
     tx_reconciled_yes: 'Rapproché',
     tx_reconciled_no: 'Rapprocher',
+    tx_awaiting_statement: 'Attend le relevé',
+    tx_awaiting_statement_hint:
+      'Ligne créée par la confirmation d’un bordereau. Elle se rapproche toute seule quand la remise arrive avec le relevé ; sinon, ouvrez « Rattacher à un bordereau enregistré » sur la ligne du relevé.',
     edit_category_label: 'Modifier la catégorie',
     category_locked_tresorier:
       'Opération rapprochée : sa catégorie est verrouillée. Défaites d’abord le rapprochement (menu ⋯ de la ligne), puis changez la catégorie.',
@@ -2658,6 +2667,8 @@ export default {
       'Ce rapprochement tient à un règlement. Passez par l’annulation du règlement, depuis la facture concernée.',
     RECONCILED_VIA_DEPOSIT:
       'Ce rapprochement tient à un bordereau de remise. Passez par les actions du bordereau.',
+    PROVISIONAL_DEPOSIT_LINE:
+      'Cette ligne a été créée par la confirmation d’un bordereau de remise : elle ne se rapproche pas seule. Quand la remise apparaît sur le relevé, ouvrez « Rattacher à un bordereau enregistré » sur la ligne du relevé.',
     FISCAL_YEAR_CLOSED: 'Cette opération appartient à un exercice clôturé : elle ne peut plus être modifiée.',
   },
 }

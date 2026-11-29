@@ -1656,3 +1656,342 @@ async def test_no_adoption_of_an_already_reconciled_row(db_session: AsyncSession
 
     total = await db_session.execute(select(func.count()).select_from(BankTransaction))
     assert total.scalar_one() == 2
+
+
+# ---------------------------------------------------------------------------
+# DEPOSIT-LATE — slips carried to the bank long after their own date
+# ---------------------------------------------------------------------------
+
+
+async def _late_confirmed_slip(
+    db: AsyncSession,
+    *,
+    deposit_type: DepositType,
+    slip_date: date,
+    amount: Decimal,
+    confirmed_on: date,
+) -> tuple[int, BankTransaction]:
+    """A slip made up on *slip_date*, carried to the bank and confirmed on *confirmed_on*.
+
+    ``confirm_deposit`` stamps today's date: the test moves it back to the day of the
+    real case so the dates stay fixed whatever day the suite runs.
+    """
+    if deposit_type == DepositType.CHEQUES:
+        p = await _make_payment(db)
+        p.amount = amount
+        await db.flush()
+        payload = DepositCreate(date=slip_date, type=deposit_type, payment_ids=[p.id])
+    else:
+        payload = DepositCreate(date=slip_date, type=deposit_type, total_amount=amount)
+    deposit = await bank_service.create_deposit(db, payload)
+    await bank_service.confirm_deposit(db, deposit.id)
+    deposit.confirmed_date = confirmed_on
+    await db.flush()
+    result = await db.execute(
+        select(BankTransaction)
+        .where(BankTransaction.source == BankTransactionSource.MANUAL)
+        .where(BankTransaction.amount == amount)
+    )
+    return deposit.id, result.scalar_one()
+
+
+def _late_statement_row(
+    *,
+    amount: Decimal = Decimal("76.00"),
+    tx_date: date = date(2026, 11, 18),
+    description: str = "REM CHQ N1483110",
+) -> BankTransactionCreate:
+    return BankTransactionCreate(
+        date=tx_date,
+        amount=amount,
+        description=description,
+        reference=f"REF-{description[-8:]}",
+        source=BankTransactionSource.IMPORT_OFX,
+    )
+
+
+@pytest.mark.asyncio
+async def test_statement_row_merges_on_the_confirmation_date_of_a_late_slip(
+    db_session: AsyncSession,
+) -> None:
+    """The real case (slip #14): made up on 26/10, confirmed on 17/11, credited on 18/11.
+
+    23 days separate the slip line from the statement row: the window around the slip
+    date misses it, the one around the confirmation date catches it.
+    """
+    deposit_id, provisional = await _late_confirmed_slip(
+        db_session,
+        deposit_type=DepositType.CHEQUES,
+        slip_date=date(2026, 10, 26),
+        amount=Decimal("76.00"),
+        confirmed_on=date(2026, 11, 17),
+    )
+    assert provisional.date == date(2026, 10, 26)
+
+    merged = await bank_service.absorb_pending_deposit_transaction(
+        db_session, _late_statement_row()
+    )
+
+    assert merged is not None
+    assert merged.id == provisional.id
+    assert merged.date == date(2026, 11, 18)
+    assert merged.reconciled_with == f"Bordereau #{deposit_id}"
+
+
+@pytest.mark.asyncio
+async def test_cash_statement_row_merges_on_the_confirmation_date_of_a_late_slip(
+    db_session: AsyncSession,
+) -> None:
+    """The real case (slip #13): cash made up on 25/10, confirmed and paid in on 17/11."""
+    _, provisional = await _late_confirmed_slip(
+        db_session,
+        deposit_type=DepositType.ESPECES,
+        slip_date=date(2026, 10, 25),
+        amount=Decimal("310.00"),
+        confirmed_on=date(2026, 11, 17),
+    )
+
+    merged = await bank_service.absorb_pending_deposit_transaction(
+        db_session,
+        _late_statement_row(
+            amount=Decimal("310.00"),
+            tx_date=date(2026, 11, 17),
+            description="VRST REF G30663A00",
+        ),
+    )
+
+    assert merged is not None
+    assert merged.id == provisional.id
+
+
+@pytest.mark.asyncio
+async def test_slip_with_a_custom_bank_reference_is_found_through_its_description(
+    db_session: AsyncSession,
+) -> None:
+    """A hand-typed bank reference hides the slip number: the description still names it."""
+    p = await _make_payment(db_session)
+    p.amount = Decimal("76.00")
+    await db_session.flush()
+    deposit = await bank_service.create_deposit(
+        db_session,
+        DepositCreate(
+            date=date(2026, 10, 26),
+            type=DepositType.CHEQUES,
+            payment_ids=[p.id],
+            bank_reference="BDX-2026-10",
+        ),
+    )
+    await bank_service.confirm_deposit(db_session, deposit.id)
+    deposit.confirmed_date = date(2026, 11, 17)
+    await db_session.flush()
+
+    merged = await bank_service.absorb_pending_deposit_transaction(
+        db_session, _late_statement_row()
+    )
+
+    assert merged is not None
+
+
+@pytest.mark.asyncio
+async def test_no_merge_outside_both_windows(db_session: AsyncSession) -> None:
+    """Far from the slip date and far from the confirmation date: still no guessing."""
+    await _late_confirmed_slip(
+        db_session,
+        deposit_type=DepositType.CHEQUES,
+        slip_date=date(2026, 10, 26),
+        amount=Decimal("76.00"),
+        confirmed_on=date(2026, 11, 17),
+    )
+
+    merged = await bank_service.absorb_pending_deposit_transaction(
+        db_session, _late_statement_row(tx_date=date(2026, 12, 15))
+    )
+
+    assert merged is None
+
+
+@pytest.mark.asyncio
+async def test_no_merge_when_a_late_slip_and_a_recent_one_both_match(
+    db_session: AsyncSession,
+) -> None:
+    """One candidate by its confirmation date, one by its slip date: ambiguous, no merge."""
+    await _late_confirmed_slip(
+        db_session,
+        deposit_type=DepositType.CHEQUES,
+        slip_date=date(2026, 10, 26),
+        amount=Decimal("76.00"),
+        confirmed_on=date(2026, 11, 17),
+    )
+    await _make_pending_deposit_tx(db_session, amount=Decimal("76.00"), tx_date=date(2026, 11, 16))
+
+    merged = await bank_service.absorb_pending_deposit_transaction(
+        db_session, _late_statement_row()
+    )
+
+    assert merged is None
+
+
+@pytest.mark.asyncio
+async def test_confirming_an_old_slip_adopts_a_statement_row_near_today(
+    db_session: AsyncSession,
+) -> None:
+    """Statement imported first, slip made up weeks ago and confirmed now: adopt it."""
+    statement = await _make_statement_deposit_tx(
+        db_session, amount=Decimal("100.00"), tx_date=date.today()
+    )
+    deposit_id, _ = await _make_cheque_slip(db_session, slip_date=date(2026, 1, 5))
+
+    await bank_service.confirm_deposit(db_session, deposit_id)
+
+    result = await db_session.execute(select(BankTransaction))
+    rows = list(result.scalars().all())
+    assert [r.id for r in rows] == [statement.id]
+    assert rows[0].reconciled is True
+
+
+# --- A provisional deposit line is reconciled by merging, never on its own ---
+
+
+@pytest.mark.asyncio
+async def test_provisional_deposit_line_is_recognised(db_session: AsyncSession) -> None:
+    provisional = await _make_pending_deposit_tx(db_session)
+    statement = await _make_statement_deposit_tx(db_session)
+
+    assert bank_service.is_provisional_deposit_line(provisional) is True
+    assert bank_service.is_provisional_deposit_line(statement) is False
+
+
+@pytest.mark.asyncio
+async def test_bulk_reconcile_refuses_a_provisional_deposit_line(
+    db_session: AsyncSession,
+) -> None:
+    provisional = await _make_pending_deposit_tx(db_session)
+    other = await bank_service.add_transaction(
+        db_session,
+        BankTransactionCreate(
+            date=date(2026, 7, 11),
+            amount=Decimal("-15.00"),
+            description="FRAIS TENUE DE COMPTE",
+            reference="FRAIS-1",
+            source=BankTransactionSource.IMPORT_OFX,
+        ),
+    )
+    assert other is not None
+
+    with pytest.raises(bank_service.ReconcileError) as exc_info:
+        await bank_service.reconcile_transactions_bulk(db_session, ids=[other.id, provisional.id])
+
+    assert exc_info.value.code == "PROVISIONAL_DEPOSIT_LINE"
+    # All or nothing: the batch is refused as a whole.
+    await db_session.refresh(other)
+    await db_session.refresh(provisional)
+    assert other.reconciled is False
+    assert provisional.reconciled is False
+
+
+async def _hand_reconciled_provisional(db: AsyncSession) -> BankTransaction:
+    """The trapped state of the real case: a provisional line reconciled by the button."""
+    provisional = await _make_pending_deposit_tx(db, tx_date=date(2026, 7, 11))
+    provisional.reconciled = True
+    await db.flush()
+    return provisional
+
+
+@pytest.mark.asyncio
+async def test_merge_candidates_include_a_hand_reconciled_provisional_line(
+    db_session: AsyncSession,
+) -> None:
+    provisional = await _hand_reconciled_provisional(db_session)
+    statement = await _make_statement_deposit_tx(db_session)
+
+    candidates = await bank_service.list_deposit_merge_candidates(db_session, tx_id=statement.id)
+
+    assert [c.id for c in candidates] == [provisional.id]
+
+
+@pytest.mark.asyncio
+async def test_merge_candidates_skip_a_provisional_line_held_by_a_payment(
+    db_session: AsyncSession,
+) -> None:
+    """A payment link is another kind of reconciliation: not ours to repair."""
+    provisional = await _hand_reconciled_provisional(db_session)
+    p = await _make_payment(db_session)
+    provisional.payment_id = p.id
+    await db_session.flush()
+    statement = await _make_statement_deposit_tx(db_session)
+
+    candidates = await bank_service.list_deposit_merge_candidates(db_session, tx_id=statement.id)
+
+    assert candidates == []
+
+
+@pytest.mark.asyncio
+async def test_merge_candidates_skip_a_hand_reconciled_line_with_its_own_entries(
+    db_session: AsyncSession,
+) -> None:
+    """Entries of a hand reconciliation are undone by unreconcile, not silently by a merge."""
+    provisional = await _hand_reconciled_provisional(db_session)
+    db_session.add(
+        AccountingEntry(
+            entry_number="000999",
+            date=provisional.date,
+            account_number="512100",
+            label="Remise",
+            debit=provisional.amount,
+            credit=Decimal("0"),
+            source_type=EntrySourceType.BANK_TRANSACTION,
+            source_id=provisional.id,
+        )
+    )
+    await db_session.flush()
+    statement = await _make_statement_deposit_tx(db_session)
+
+    candidates = await bank_service.list_deposit_merge_candidates(db_session, tx_id=statement.id)
+
+    assert candidates == []
+
+
+@pytest.mark.asyncio
+async def test_merge_repairs_a_hand_reconciled_provisional_line(
+    db_session: AsyncSession,
+) -> None:
+    provisional = await _hand_reconciled_provisional(db_session)
+    statement = await _make_statement_deposit_tx(db_session, tx_date=date(2026, 8, 4))
+
+    merged = await bank_service.merge_deposit_transaction(
+        db_session, tx_id=statement.id, provisional_tx_id=provisional.id
+    )
+
+    assert merged.id == provisional.id
+    assert merged.source == BankTransactionSource.IMPORT_OFX
+    assert merged.date == date(2026, 8, 4)
+    assert merged.reconciled is True
+    assert merged.reconciled_with == "Bordereau #6"
+    total = await db_session.execute(select(func.count()).select_from(BankTransaction))
+    assert total.scalar_one() == 1
+
+
+@pytest.mark.asyncio
+async def test_unreconcile_accepts_a_hand_reconciled_provisional_line(
+    db_session: AsyncSession,
+) -> None:
+    """Still ``manual``: the slip never reconciled it, the button did, so it can be undone."""
+    provisional = await _hand_reconciled_provisional(db_session)
+
+    await bank_service.unreconcile_transaction(db_session, provisional)
+
+    assert provisional.reconciled is False
+
+
+@pytest.mark.asyncio
+async def test_unreconcile_still_refuses_a_merged_deposit_line(
+    db_session: AsyncSession,
+) -> None:
+    provisional = await _make_pending_deposit_tx(db_session)
+    merged = await bank_service.absorb_pending_deposit_transaction(db_session, _statement_row())
+    assert merged is not None and merged.id == provisional.id
+
+    with pytest.raises(bank_service.UnreconcileError) as exc_info:
+        await bank_service.unreconcile_transaction(db_session, merged)
+
+    assert exc_info.value.code == "RECONCILED_VIA_DEPOSIT"

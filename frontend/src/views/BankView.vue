@@ -200,13 +200,19 @@
                       severity="success"
                     />
                     <Button
-                      v-else
+                      v-else-if="!data.provisional_deposit"
                       :label="t('bank.tx_reconciled_no')"
                       icon="pi pi-check"
                       size="small"
                       severity="secondary"
                       outlined
                       @click="reconcile(data)"
+                    />
+                    <Tag
+                      v-else
+                      :value="t('bank.tx_awaiting_statement')"
+                      :title="t('bank.tx_awaiting_statement_hint')"
+                      severity="warn"
                     />
                   </div>
                   <div class="app-mobile-card-actions">
@@ -344,7 +350,7 @@
                     class="bank-reconciled-tag"
                   />
                   <Button
-                    v-else
+                    v-else-if="!data.provisional_deposit"
                     :label="t('bank.tx_reconciled_no')"
                     icon="pi pi-check"
                     size="small"
@@ -352,6 +358,12 @@
                     outlined
                     class="bank-reconcile-btn"
                     @click="reconcile(data)"
+                  />
+                  <Tag
+                    v-else
+                    :value="t('bank.tx_awaiting_statement')"
+                    :title="t('bank.tx_awaiting_statement_hint')"
+                    severity="warn"
                   />
                 </template>
                 <template #filter="{ filterModel, filterCallback }">
@@ -506,13 +518,19 @@
                       severity="success"
                     />
                     <Button
-                      v-else
+                      v-else-if="!data.provisional_deposit"
                       :label="t('bank.tx_reconciled_no')"
                       icon="pi pi-check"
                       size="small"
                       severity="secondary"
                       outlined
                       @click="reconcile(data)"
+                    />
+                    <Tag
+                      v-else
+                      :value="t('bank.tx_awaiting_statement')"
+                      :title="t('bank.tx_awaiting_statement_hint')"
+                      severity="warn"
                     />
                   </div>
                   <div class="app-mobile-card-actions">
@@ -650,7 +668,7 @@
                     class="bank-reconciled-tag"
                   />
                   <Button
-                    v-else
+                    v-else-if="!data.provisional_deposit"
                     :label="t('bank.tx_reconciled_no')"
                     icon="pi pi-check"
                     size="small"
@@ -658,6 +676,12 @@
                     outlined
                     class="bank-reconcile-btn"
                     @click="reconcile(data)"
+                  />
+                  <Tag
+                    v-else
+                    :value="t('bank.tx_awaiting_statement')"
+                    :title="t('bank.tx_awaiting_statement_hint')"
+                    severity="warn"
                   />
                 </template>
                 <template #filter="{ filterModel, filterCallback }">
@@ -1595,8 +1619,14 @@ function openReconcileBeforePopover(event: Event): void {
   reconcileBeforePopover.value?.show(event)
 }
 
+// A provisional deposit line is reconciled by attaching its statement row to it,
+// never on its own (PROVISIONAL_DEPOSIT_LINE server-side): bulk actions skip it.
+function isDirectlyReconcilable(tx: BankTransaction): boolean {
+  return !tx.reconciled && !tx.provisional_deposit
+}
+
 const unreconciledVisibleCount = computed(
-  () => transactions.value.filter((tx) => !tx.reconciled).length,
+  () => transactions.value.filter(isDirectlyReconcilable).length,
 )
 
 function toLocalDateString(d: Date): string {
@@ -1606,11 +1636,11 @@ function toLocalDateString(d: Date): string {
 const reconcileBeforeCount = computed(() => {
   if (!reconcileBeforeDate.value) return 0
   const cutoff = toLocalDateString(reconcileBeforeDate.value)
-  return transactions.value.filter((tx) => !tx.reconciled && tx.date <= cutoff).length
+  return transactions.value.filter((tx) => isDirectlyReconcilable(tx) && tx.date <= cutoff).length
 })
 
 function reconcileAllVisible(): void {
-  const txs = transactions.value.filter((tx) => !tx.reconciled)
+  const txs = transactions.value.filter(isDirectlyReconcilable)
   if (txs.length === 0) return
   confirmReconcile(txs, () => doReconcileAll(txs.map((tx) => tx.id)))
 }
@@ -1635,7 +1665,7 @@ async function doReconcileAll(ids: number[]): Promise<void> {
 function reconcileBeforeDateConfirm(): void {
   if (!reconcileBeforeDate.value) return
   const cutoff = toLocalDateString(reconcileBeforeDate.value)
-  const txs = transactions.value.filter((tx) => !tx.reconciled && tx.date <= cutoff)
+  const txs = transactions.value.filter((tx) => isDirectlyReconcilable(tx) && tx.date <= cutoff)
   if (txs.length === 0) {
     reconcileBeforePopover.value?.hide()
     return

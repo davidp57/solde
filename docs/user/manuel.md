@@ -460,6 +460,7 @@ Le geste ne défait que le rapprochement fait depuis l'écran Banque. Trois cas 
 
 - **Le rapprochement tient à un règlement** (vous l'aviez créé ou rattaché depuis la ligne) : c'est le règlement qu'il faut annuler, depuis la facture concernée.
 - **Le rapprochement tient à un bordereau de remise** : la ligne *est* le bordereau, passez par les actions du bordereau.
+  Exception : une ligne de remise **qui attend encore son relevé** et que vous aviez rapprochée à la main, quand c'était encore possible, peut être dé-rapprochée. Le plus simple reste toutefois de la rattacher à sa ligne du relevé (voir *Remises en banque*).
 - **L'opération appartient à un exercice clôturé** : défaire une écriture d'un exercice clos relève d'une contre-passation, pas d'une correction.
 
 ### Supprimer une opération
@@ -499,6 +500,10 @@ Le rapprochement marque une ligne du relevé comme traitée. Il se fait de deux 
 
 La transaction passe en statut **Rapproché** (tag vert) et disparaît du filtre « Non rapprochées ».
 
+> **« Attend le relevé » à la place du bouton** — La ligne qu'une remise confirmée ajoute au compte ne se rapproche pas avec ce bouton.
+> Son rapprochement, c'est sa fusion avec la ligne du relevé : il se fait tout seul à l'import, ou avec **Rattacher à un bordereau enregistré** (voir *Remises en banque*).
+> Rapprochée seule, elle laisserait la ligne du relevé de côté et la remise compterait deux fois dans le solde.
+
 > **Avertissement « Rapprochement sans écriture comptable »** — Rapprocher une ligne en catégorie **Autre crédit**, **Autre débit**, **Paiement client** ou **Paiement fournisseur** ne génère aucune écriture : l'argent reste hors de la comptabilité. L'application le signale avant de rapprocher (y compris dans **Tout rapprocher** et **Rapprocher avant…**, avec le nombre de lignes concernées). S'il s'agit du règlement d'une facture, annulez et passez par le règlement ; sinon, confirmez avec **Rapprocher quand même**.
 
 #### Rapprocher en masse
@@ -508,7 +513,7 @@ Deux boutons de rapprochement en masse sont disponibles dans la barre d'outils :
 - **Tout rapprocher** : rapproche automatiquement toutes les transactions chargées dans la liste selon les règles configurées.
 - **Rapprocher avant…** : ouvre un sélecteur de date ; toutes les transactions antérieures à cette date sont rapprochées en masse.
 
-> Le rapprochement en masse n'écrase pas les transactions déjà rapprochées.
+> Le rapprochement en masse n'écrase pas les transactions déjà rapprochées, et laisse de côté les lignes de remise qui attendent leur relevé.
 
 ### Remises en banque
 
@@ -524,9 +529,18 @@ Une remise en banque regroupe plusieurs paiements remis ensemble à la banque (l
 
 Quand vous importerez ensuite le relevé, la banque apportera ce même mouvement avec sa propre référence. L'application le **reconnaît et complète l'opération existante** au lieu d'en créer une seconde — le message de fin d'import indique combien de remises ont été rapprochées de cette façon. Vous n'avez donc rien à supprimer.
 
+La ligne du relevé est reconnue jusqu'à dix jours avant ou après **la date du bordereau**, ou **le jour où vous l'avez confirmé**.
+Un bordereau préparé fin octobre mais porté à la banque et confirmé mi-novembre est donc reconnu sur le relevé de novembre.
+
+Tant que le relevé n'est pas arrivé, la ligne de la remise affiche **Attend le relevé** dans la colonne Rapp., à la place du bouton **Rapprocher** : elle ne se rapproche pas seule.
+
 > Dans un cas ambigu — deux remises du même montant à quelques jours d'intervalle — l'application ne choisit pas à votre place : les deux lignes sont importées, à vous d'indiquer laquelle correspond (voir ci-dessous).
 
-**Si le rapprochement automatique n'a pas eu lieu** (bordereau confirmé longtemps après le crédit, ou plusieurs remises du même montant), vous vous retrouvez avec deux lignes pour un seul mouvement. Ne supprimez rien : sur la ligne venue du relevé, ouvrez le menu **…** et choisissez **Rattacher à un bordereau enregistré**. Sélectionnez le bordereau concerné : les deux lignes n'en font plus qu'une, qui garde le nom du bordereau, prend la date et la référence de la banque, et est **rapprochée d'office** — la correspondance est établie, il n'y a plus rien à confirmer. La colonne *Réf. comptable* affiche alors le bordereau.
+**Si le rapprochement automatique n'a pas eu lieu** (bordereau confirmé longtemps après le crédit, ou plusieurs remises du même montant), vous vous retrouvez avec deux lignes pour un seul mouvement.
+La fenêtre d'import vous le dit : elle reste ouverte sur une liste **Remises à rattacher**, qui montre chaque ligne du relevé avec le bordereau qui l'attend.
+Ne supprimez rien : sur la ligne venue du relevé, ouvrez le menu **…** et choisissez **Rattacher à un bordereau enregistré**.
+Sélectionnez le bordereau concerné : les deux lignes n'en font plus qu'une, qui garde le nom du bordereau, prend la date et la référence de la banque, et est **rapprochée d'office** — la correspondance est établie, il n'y a plus rien à confirmer.
+La colonne *Réf. comptable* affiche alors le bordereau.
 
 > Un bordereau **non confirmé** ne crée aucune opération : il n'y a donc rien à rattacher tant que vous ne l'avez pas confirmé. Le dialogue vous le signale et vous indique le bordereau en attente plutôt que de vous laisser sans explication.
 

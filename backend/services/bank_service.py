@@ -314,10 +314,11 @@ _DEPOSIT_CATEGORIES = (
     BankTransactionCategory.CASH_DEPOSIT,
 )
 
-#: How far the statement date may sit from the provisional transaction's date.
-#: The provisional line is dated from the slip itself, but that date is declarative
-#: (the slip may be carried to the bank a few days later), so the window absorbs the
-#: residual drift. The "exactly one candidate" guard still forbids any guessing.
+#: How far the statement date may sit from either date of the slip: the day it was
+#: made up (which dates the provisional line) or the day it was confirmed. The slip
+#: date is declarative (the slip may be carried to the bank days or weeks later), so
+#: the window absorbs the residual drift around each. The "exactly one candidate"
+#: guard still forbids any guessing.
 _DEPOSIT_MERGE_WINDOW_DAYS = 10
 
 
@@ -371,6 +372,39 @@ def _mark_merged_deposit_reconciled(tx: BankTransaction, slip_label: str | None)
         tx.reconciled_with = slip_label
 
 
+def _within_merge_window(statement_date: date, *slip_dates: date | None) -> bool:
+    """True when the statement date sits within the merge window of any given slip date.
+
+    A slip has two dates that can match the bank's: the day it was made up (which
+    dates the provisional line) and the day it was confirmed, which is when it was
+    actually carried to the bank. A slip made up weeks before being carried in
+    matches the statement on the second one only.
+    """
+    window = timedelta(days=_DEPOSIT_MERGE_WINDOW_DAYS)
+    return any(d is not None and abs(statement_date - d) <= window for d in slip_dates)
+
+
+async def _slip_confirmed_dates(
+    db: AsyncSession, txs: Sequence[BankTransaction]
+) -> list[tuple[BankTransaction, date | None]]:
+    """Pair each provisional deposit line with the confirmation date of its slip.
+
+    None when the slip cannot be traced back from the line, or is gone.
+    """
+    slip_ids = {tx.id: find_deposit_id_for_transaction(tx) for tx in txs}
+    wanted = {i for i in slip_ids.values() if i is not None}
+    confirmed: dict[int, date | None] = {}
+    if wanted:
+        result = await db.execute(
+            select(Deposit.id, Deposit.confirmed_date).where(Deposit.id.in_(wanted))
+        )
+        confirmed = {row[0]: row[1] for row in result.all()}
+    return [
+        (tx, confirmed.get(slip_id) if (slip_id := slip_ids[tx.id]) is not None else None)
+        for tx in txs
+    ]
+
+
 async def absorb_pending_deposit_transaction(
     db: AsyncSession, payload: BankTransactionCreate
 ) -> BankTransaction | None:
@@ -380,6 +414,9 @@ async def absorb_pending_deposit_transaction(
     transaction; the statement later brings the very same movement with the
     bank's own reference. Nothing links the two — the import only deduplicates
     on ``reference`` — so both used to be kept and the balance counted twice.
+
+    A candidate matches when the statement date sits within the merge window of
+    the slip date or of the slip's confirmation date (see :func:`_within_merge_window`).
 
     Returns the updated transaction when exactly one provisional candidate
     matches, else None (the caller then inserts the row normally). Ambiguity is
@@ -396,7 +433,8 @@ async def absorb_pending_deposit_transaction(
     if category not in _DEPOSIT_CATEGORIES:
         return None
 
-    window = timedelta(days=_DEPOSIT_MERGE_WINDOW_DAYS)
+    # No date filter in SQL: the window is measured around the slip date *or* the
+    # slip's confirmation date, and the latter lives on the deposit, not on the line.
     result = await db.execute(
         select(BankTransaction).where(
             BankTransaction.source == BankTransactionSource.MANUAL,
@@ -406,11 +444,14 @@ async def absorb_pending_deposit_transaction(
             # The exact category, not merely a deposit one: a cheque credit must never
             # be folded into a cash slip's line of the same amount.
             BankTransaction.detected_category == category,
-            BankTransaction.date >= payload.date - window,
-            BankTransaction.date <= payload.date + window,
         )
     )
-    candidates = list(result.scalars().all())
+    confirmed_dates = await _slip_confirmed_dates(db, result.scalars().all())
+    candidates = [
+        tx
+        for tx, confirmed_on in confirmed_dates
+        if _within_merge_window(payload.date, tx.date, confirmed_on)
+    ]
     if len(candidates) != 1:
         if len(candidates) > 1:
             logger.info(
@@ -450,10 +491,11 @@ async def list_deposit_merge_candidates(db: AsyncSession, *, tx_id: int) -> list
     The counterpart of :func:`absorb_pending_deposit_transaction`, for after the
     fact: when the automatic merge did not happen at import time (slip confirmed
     well after the credit, statement imported first), both lines sit in the
-    account and the user has to sort it out.  Candidates are unreconciled
-    ``manual`` deposit lines of the same slip type (cheques or cash) on the same
-    account, for the very same amount — no date window here, since the user is
-    the one designating the match.
+    account and the user has to sort it out.  Candidates are ``manual`` deposit
+    lines of the same slip type (cheques or cash) on the same account, for the very
+    same amount — no date window here, since the user is the one designating the
+    match.  They are unreconciled, or provisional slip lines reconciled by hand with
+    no payment behind them: the trapped state this repairs.
 
     Ordered by date proximity, closest first.
     """
@@ -467,21 +509,57 @@ async def list_deposit_merge_candidates(db: AsyncSession, *, tx_id: int) -> list
     if tx.detected_category not in _DEPOSIT_CATEGORIES:
         raise ValueError("only a deposit row can be merged with a deposit slip")
 
+    linked_to_payment = select(bank_transaction_payments.c.transaction_id).where(
+        bank_transaction_payments.c.transaction_id == BankTransaction.id
+    )
+    has_own_entries = select(AccountingEntry.id).where(
+        AccountingEntry.source_type == EntrySourceType.BANK_TRANSACTION,
+        AccountingEntry.source_id == BankTransaction.id,
+    )
     result = await db.execute(
         select(BankTransaction).where(
             BankTransaction.id != tx.id,
             BankTransaction.source == BankTransactionSource.MANUAL,
-            BankTransaction.reconciled == False,  # noqa: E712
             BankTransaction.bank_account == tx.bank_account,
             BankTransaction.amount == tx.amount,
             # Same slip type only: offering a cash slip to a cheque credit invites
             # the user to attach the statement row to the wrong slip.
             BankTransaction.detected_category == tx.detected_category,
+            # A payment link is another kind of reconciliation, never ours to undo.
+            BankTransaction.payment_id.is_(None),
+            ~linked_to_payment.exists(),
+            # Entries generated by a hand reconciliation are undone by
+            # unreconcile_transaction (accounting role, closed-year guard), never
+            # silently by a merge: such a line is not offered until that is done.
+            ~has_own_entries.exists(),
         )
     )
-    candidates = list(result.scalars().all())
+    # A reconciled provisional line is one the user reconciled by hand before that
+    # was refused (see is_provisional_deposit_line): it still waits for its statement
+    # row, and merging is the only way out of that state.
+    candidates = [
+        c
+        for c in result.scalars().all()
+        if not c.reconciled or find_deposit_id_for_transaction(c) is not None
+    ]
     candidates.sort(key=lambda c: abs((c.date - tx.date).days))
     return candidates
+
+
+async def find_waiting_slip_lines(db: AsyncSession, tx: BankTransaction) -> list[BankTransaction]:
+    """Provisional slip lines an imported row could be attached to, if it is a deposit.
+
+    Run on a statement row the automatic merge left alone: a non-empty result means
+    the deposit now sits twice in the account until the user attaches the row to its
+    slip. Empty for anything that is not an unreconciled statement deposit row.
+    """
+    if (
+        not _is_statement_source(tx.source)
+        or tx.reconciled
+        or tx.detected_category not in _DEPOSIT_CATEGORIES
+    ):
+        return []
+    return await list_deposit_merge_candidates(db, tx_id=tx.id)
 
 
 async def merge_deposit_transaction(
@@ -795,6 +873,19 @@ def find_deposit_id_for_transaction(tx: BankTransaction) -> int | None:
     return None
 
 
+def is_provisional_deposit_line(tx: BankTransaction) -> bool:
+    """True for the bank line a confirmed slip created, still waiting for its statement row.
+
+    Such a line is a placeholder: it is reconciled by merging it with the statement
+    row (import or "Rattacher à un bordereau enregistré"), never on its own — that
+    would leave the statement row unmatched and count the deposit twice.
+    """
+    return (
+        tx.source == BankTransactionSource.MANUAL
+        and find_deposit_id_for_transaction(tx) is not None
+    )
+
+
 def is_category_locked(tx: BankTransaction, payment_ids: Sequence[int]) -> bool:
     """Tell whether the category of *tx* can no longer be edited.
 
@@ -842,7 +933,10 @@ async def unreconcile_transaction(db: AsyncSession, tx: BankTransaction) -> int:
             "RECONCILED_VIA_PAYMENT", UNRECONCILE_REFUSAL_MESSAGES["RECONCILED_VIA_PAYMENT"]
         )
 
-    if find_deposit_id_for_transaction(tx) is not None:
+    # A provisional line still ``manual`` was never reconciled by its slip — the slip
+    # leaves it open, only a merge or the button closes it — so the button's work can
+    # be undone like any other.
+    if find_deposit_id_for_transaction(tx) is not None and not is_provisional_deposit_line(tx):
         raise UnreconcileError(
             "RECONCILED_VIA_DEPOSIT", UNRECONCILE_REFUSAL_MESSAGES["RECONCILED_VIA_DEPOSIT"]
         )
@@ -894,6 +988,31 @@ async def list_unreconciled_transaction_ids(db: AsyncSession, ids: list[int]) ->
     return list(result.scalars())
 
 
+class ReconcileError(ValueError):
+    """Raised when a transaction cannot be reconciled directly, with a machine-readable code."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+#: Refusal code of a direct reconciliation of a provisional deposit line.
+PROVISIONAL_DEPOSIT_LINE = "PROVISIONAL_DEPOSIT_LINE"
+
+
+def ensure_reconcilable(tx: BankTransaction) -> None:
+    """Refuse a direct reconciliation of a provisional deposit line.
+
+    See :func:`is_provisional_deposit_line`: its reconciliation is the merge with the
+    statement row.
+    """
+    if is_provisional_deposit_line(tx):
+        raise ReconcileError(
+            PROVISIONAL_DEPOSIT_LINE,
+            "a provisional deposit line is reconciled by merging it with its statement row",
+        )
+
+
 async def reconcile_transactions_bulk(
     db: AsyncSession,
     *,
@@ -901,7 +1020,8 @@ async def reconcile_transactions_bulk(
 ) -> int:
     """Mark a batch of transactions as reconciled and generate accounting entries.
 
-    Returns the count of updated rows.
+    Returns the count of updated rows. The whole batch is refused, before any change,
+    when it holds a provisional deposit line (:func:`ensure_reconcilable`).
     """
     from backend.services import accounting_engine  # noqa: PLC0415
 
@@ -911,6 +1031,8 @@ async def reconcile_transactions_bulk(
         .where(BankTransaction.reconciled.is_(False))
     )
     txs = result.scalars().all()
+    for tx in txs:
+        ensure_reconcilable(tx)
 
     for tx in txs:
         tx.reconciled = True
@@ -1465,7 +1587,6 @@ async def _adopt_statement_row_for_deposit(
     caller then creates the provisional line as before).  Ambiguity is never
     resolved by guessing: several candidates means no adoption.
     """
-    window = timedelta(days=_DEPOSIT_MERGE_WINDOW_DAYS)
     result = await db.execute(
         select(BankTransaction).where(
             BankTransaction.source.not_in(
@@ -1477,11 +1598,15 @@ async def _adopt_statement_row_for_deposit(
             # The exact category, not merely a deposit one: a cash deposit must never
             # be adopted by a cheque slip of the same amount.
             BankTransaction.detected_category == category,
-            BankTransaction.date >= deposit.date - window,
-            BankTransaction.date <= deposit.date + window,
         )
     )
-    candidates = list(result.scalars().all())
+    # Same two dates as the import-side merge: the slip's own, and the day it is
+    # confirmed — a slip made up weeks ago is carried to the bank around now.
+    candidates = [
+        tx
+        for tx in result.scalars().all()
+        if _within_merge_window(tx.date, deposit.date, deposit.confirmed_date)
+    ]
     if len(candidates) != 1:
         if len(candidates) > 1:
             logger.info(
