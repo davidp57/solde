@@ -2618,6 +2618,8 @@ export default {
     DEPOSIT_NOT_FOUND: 'Bordereau introuvable.',
     DEPOSIT_PARTIAL_CHEQUE:
       'Un chèque se remet en entier : sélectionnez tous les règlements qui portent son numéro.',
+    DEPOSIT_NOT_CLIENT_CHEQUE:
+      'Seuls les chèques reçus de clients vont sur un bordereau : un chèque payé à un fournisseur n’est pas remis en banque.',
     CASH_ENTRY_NOT_FOUND: 'Écriture de caisse introuvable.',
     CASH_ENTRY_NOT_MANUAL: 'Seules les opérations de caisse saisies à la main peuvent être supprimées.',
     CONTACT_NOT_FOUND: 'Contact introuvable.',
