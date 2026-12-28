@@ -14,9 +14,23 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project context
 
-Solde (⚖️) is the accounting web app for a French *loi 1901* non-profit (soutien scolaire): invoicing, payments, treasury, Excel historical imports, and double-entry bookkeeping. Deployed as a **single Docker container** targeting a Synology NAS with a hard **≤ 384 MB RAM** budget.
+Solde (⚖️) is the accounting web app for a French *loi 1901* non-profit (soutien scolaire): invoicing, payments, treasury, Excel historical imports, and double-entry bookkeeping. Deployed as a **single Docker container** with a hard **≤ 384 MB RAM** budget; where production runs is on the wiki page (next section).
 
 **Stack**: FastAPI + SQLAlchemy 2 (async) + SQLite (WAL) + Alembic · Vue 3 (`<script setup>`) + PrimeVue 4 + Pinia + Vue Router + vue-i18n · WeasyPrint for PDF · JWT in HttpOnly cookies.
+
+## Wiki des projets
+
+**Règles du wiki, version 2026-12-28c.** David keeps a wiki of all his projects in the private repo `davidp57/wiki-projets` (usual clone: `D:\dev\wiki-projets`). The same rules, in full, are in its `CLAUDE.md`, section « Règles de gestion imposées aux sessions de projet ». This repo is **public**: never copy wiki content here.
+
+- **Find the pages**: `grep -rl "davidp57/solde" wiki/projets`; each project page declares `depots: [owner/repo, …]`, and a project can have several. If there is none, tell David at the start of the session and offer to create one from `wiki/projets/_modele/index.md` with `depots:` filled in; create it only with his agreement.
+- **At the start**: `git pull` the wiki. If its rules version is newer than the one above, tell David and offer to update this section. Read the project pages; open a doc or a `wiki/sujets/` page only if its `resume:` relates to today's work. Remind David of the « À faire » items that are late, blocked or related to his request.
+- **At the end**, only if a decision was made, something reusable was learned, or « À faire » changed: update the page, add a line to the wiki's `log.md`, `git pull --rebase`, push to `main`. Otherwise write nothing.
+- **What goes where for Solde**:
+  - Here: scope and status in `.backlog/`, sequencing in `docs/roadmap.md`, bugs in GitHub issues, shipped work in `CHANGELOG.md` and `docs/releases/`, usage in `docs/user/`, architecture decisions in `docs/adr/`.
+  - Wiki « À faire »: only what David must do himself (merge a release into `main` and push its tag, decide, test by hand, provide access or documents). For anything tracked here, one line pointing to it, never a copy.
+  - Wiki, rest of the page: where production runs, project decisions, the association's accounting practice that the user manual does not cover.
+- **Form**: every wiki page has `type:` and a one-sentence `resume:`. The entry page stays around 100 lines, details go in `docs/`. « À faire » is a plain list without numbers or dates. « État » is a few stable lines: no version, ticket count or release date, point to the source. Before committing the removal of « À faire » lines, tell David why (done, ticket #n, obsolete), and create the missing ticket if the idea is worth keeping. The root `index.md` is generated: never edit it.
+- **Content**: code, README and tickets are the reference; the wiki does not repeat them. No secrets (location and kind are enough), no raw session log. A non-obvious DCS rule carries a status (`etabli`, `suppose`, `contredit`), how it was checked, the DCS version and the date.
 
 ## Commands
 
