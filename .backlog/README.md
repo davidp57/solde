@@ -50,6 +50,7 @@ générateur). Les artefacts sont créés à `⬜ ready`. Convention détaillée
 | [DEPOSIT-LATE](DEPOSIT-LATE/PRD.md) — remise portée à la banque bien après la date du bordereau : fusion par la date de confirmation, signalement à l'import, ligne provisoire non rapprochable seule (BIZ-268→270) | ✅ |
 | [CHEQUE-UNIQUE](CHEQUE-UNIQUE/PRD.md) — un chèque qui règle plusieurs factures compte pour un seul chèque (comptages, bordereau insécable) ; lien « Vérifier la sauvegarde » de la checklist (BIZ-271→273) | ✅ |
 | [DEPOSIT-CLEANUP](DEPOSIT-CLEANUP/PRD.md) — bordereaux de chèques : colonne « Chèques » au lieu des règlements ; seuls les chèques client vont sur un bordereau (BIZ-274→275) | ✅ |
+| [BACKUP-MIRROR](BACKUP-MIRROR/PRD.md) — sauvegarde nocturne : un refus passager de Microsoft Graph pendant le miroir des PDF ne la fait plus échouer (TEC-265/266) | ⬜ |
 
 ## Lots archivés
 
