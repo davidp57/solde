@@ -11,6 +11,27 @@ Ce projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [1.21.0] — 2026-12-29
+
+### Ajouté
+- **Un virement fournisseur jamais lié au relevé est signalé.** Un virement fournisseur saisi le jour où il part reste « en attente » tant qu'il n'est pas rattaché à sa ligne de relevé par « Lier à un règlement existant » ; oublié, ou saisi avec un mauvais montant (la liaison exige le montant exact), il le restait indéfiniment sans que rien ne le montre. L'étape « Rapprocher » de la séance de comptabilité compte désormais, dans son signal `unreconciled`, les virements fournisseur non liés (`deposited = False`) datés au plus tard à la fin du mois traité (`unlinked_transfers`). Les virements créés par l'import Excel en sont exclus : ces virements historiques n'ont jamais eu vocation à être liés, et les compter noierait le signal dès le premier mois.
+
+- **« Défaire le rapprochement » accepte une ligne tenue par des virements** (lot UNRECONCILE-PAY, BIZ-276/277/279).
+  Un virement rapproché avec la mauvaise facture n'avait aucune issue dans l'application : la Banque renvoyait vers l'annulation du règlement (`RECONCILED_VIA_PAYMENT`), et celle-ci refusait un virement déjà encaissé (`PAYMENT_DEPOSITED`).
+  `unreconcile_transaction` défait maintenant la ligne en entier, dans une seule transaction, par `bank_transaction_payments` comme par l'ancien champ `payment_id`.
+  Un virement client créé depuis la ligne est supprimé avec ses écritures, et le statut de la facture est recalculé.
+  Un virement client venu d'un import Excel encore appliqué, et tout virement fournisseur, sont seulement détachés : le règlement et ses écritures restent.
+  Un virement importé détaché reprend l'état « encaissé » que l'import lui avait donné, sans quoi l'annulation de cet import échouerait.
+  Refus sans aucune modification si la ligne ou l'un des règlements appartient à un exercice clôturé ; `RECONCILED_VIA_PAYMENT` ne vise plus que les règlements par chèque ou en espèces d'un ancien lien.
+  Nouvelle route `GET /api/bank/transactions/{id}/unreconcile-preview` (trésorier et administrateur) ; la fenêtre `BankUnreconcileDialog` nomme les factures, les montants et le sort de chaque règlement avant toute action.
+  L'audit liste les règlements supprimés (`payments_deleted`) et détachés (`payments_detached`).
+  Dans la fenêtre d'annulation d'un règlement, le refus d'un virement encaissé indique ce chemin.
+
+### Corrigé
+- **Une facture dont le dernier règlement disparaît redevient à régler.** Une facture « partiellement payée » ou archivée gardait ce statut avec 0 € payé après la suppression de son seul règlement ; `_refresh_invoice_status` la repasse maintenant à « envoyée », comme une facture payée.
+- **Un règlement fournisseur mal saisi peut être annulé.** Le lot PAY-CANCEL avait réservé l'annulation aux règlements clients, sans raison technique : le mécanisme (retrait du bordereau, suppression du mouvement de caisse, des écritures `payment:{id}`, recalcul du statut de la facture) ne dépend pas du sens du règlement. Avec le virement fournisseur saisi à la main, une faute de frappe devenait définitive, puisque le montant d'un règlement ne se modifie pas. Le motif `PAYMENT_SUPPLIER` disparaît ; un règlement fournisseur suit les mêmes règles qu'un règlement client : annulable par l'administrateur tant qu'il n'est ni encaissé, ni rattaché à une opération bancaire, ni dans un exercice clôturé. Seule différence, pour les espèces : le refus `PAYMENT_CASH_BANKED` (#196) ne vise que les encaissements client. Annuler un paiement fournisseur en espèces rend de l'argent à la caisse au lieu d'en retirer, donc une remise d'espèces confirmée depuis n'y change rien. L'écran Paiements ne listant que les règlements clients, l'action est placée dans la fiche de la facture fournisseur (corbeille sur chaque ligne de l'historique, administrateur seulement) ; la fenêtre d'annulation devient un composant partagé (`PaymentCancelDialog`). Cette fiche n'était proposée que pour une facture avec pièce jointe : elle l'est maintenant pour toutes (« Voir »), sans quoi un règlement d'une facture sans pièce n'aurait eu aucun chemin vers l'annulation. Limite connue : un chèque fournisseur n'est jamais marqué encaissé (la liaison bancaire côté fournisseur ne propose que les virements), il reste donc annulable même débité.
+- **Un règlement créé par l'import Excel n'est plus annulable à la main.** L'annulation d'import vérifie chaque objet qu'elle a créé et échoue quand l'un d'eux a disparu : annuler à la main un chèque client importé et non remis rendait l'import impossible à annuler. Nouveau motif de refus `PAYMENT_IMPORTED`, évalué en dernier (son message renvoie à l'annulation d'import, qui n'a de sens que si rien d'autre ne bloque), pour tout règlement portant un effet d'import encore appliqué (`import_effects`, `entity_type = 'payment'`, statut `applied`), client comme fournisseur.
+
 ## [1.20.0] — 2026-11-29
 
 ### Ajouté

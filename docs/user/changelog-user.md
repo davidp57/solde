@@ -4,6 +4,27 @@ Ce document présente les changements visibles dans l'application, version par v
 
 ---
 
+## Version 1.21.0 — 29 décembre 2026
+
+### Trésorier
+
+- **Corriger un virement rapproché avec la mauvaise facture** — dans l'écran **Banque**, **Défaire le rapprochement** (menu **⋯** de la ligne) fonctionne maintenant aussi pour un virement lié à une ou plusieurs factures.
+  Une fenêtre indique d'abord les factures touchées, les montants, et ce que devient chaque règlement.
+  Pour un virement **client**, le règlement est supprimé et la facture est de nouveau à régler : rapprochez ensuite la ligne avec la bonne facture.
+  Pour un virement **fournisseur**, le règlement reste enregistré : s'il porte sur la mauvaise facture, un administrateur l'annule ensuite depuis la fiche de cette facture.
+- **Facture partiellement payée** — quand on supprime le seul règlement d'une facture partiellement payée, elle redevient « à régler » au lieu de rester « partiellement payée ».
+- **Virements fournisseur oubliés** — dans la séance de comptabilité, l'étape « Rapprocher » signale les virements fournisseur saisis qui ne sont toujours pas liés à leur ligne de relevé, par exemple : « … et 2 virement(s) fournisseur saisi(s) pas encore lié(s) au relevé ».
+  Un virement qui reste dans cette liste a été oublié, ou saisi avec un montant différent de celui de la banque : dans ce cas, faites-le annuler par l'administrateur et ressaisissez-le avant de le lier.
+
+### Administrateur
+
+- **Annuler un règlement fournisseur saisi par erreur** — un virement, un chèque ou des espèces versés à un fournisseur s'annulent maintenant comme un règlement client, tant que le virement n'est pas lié à sa ligne de relevé.
+  L'écran **Paiements** ne montre que les règlements clients : ouvrez la facture fournisseur (menu **⋯**, **Voir**) et cliquez sur la corbeille de la ligne du règlement.
+  **Voir** est désormais proposé pour toutes les factures fournisseur, même sans pièce jointe.
+  La facture repasse en attente, et le bon montant peut être ressaisi.
+- **Les règlements venus de l'import Excel ne s'annulent plus ici** — les annuler à la main empêchait ensuite d'annuler l'import lui-même.
+  La fenêtre d'annulation l'explique ; c'est l'annulation d'import qui les supprime.
+
 ## Version 1.20.0 — 29 novembre 2026
 
 ### Secrétaire

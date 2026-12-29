@@ -724,14 +724,18 @@ export default {
     cancel_confirm: 'Annuler le règlement',
     cancelled: 'Règlement annulé.',
     cancel_refused: {
-      PAYMENT_SUPPLIER:
-        "Seuls les règlements reçus des clients peuvent être annulés ici. Un règlement émis à un fournisseur n'est pas concerné.",
+      PAYMENT_IMPORTED:
+        "Ce règlement vient de l'import Excel : utilisez l'annulation d'import pour le supprimer. L'annuler ici empêcherait ensuite d'annuler cet import.",
       PAYMENT_DEPOSITED:
         "Ce règlement est déjà arrivé sur le compte bancaire : il ne peut plus être annulé. Il faut passer par une écriture comptable d'annulation.",
+      PAYMENT_DEPOSITED_CLIENT_TRANSFER:
+        'Ce virement est déjà arrivé sur le compte bancaire : il ne s’annule pas ici. S’il est rapproché avec la mauvaise facture, un trésorier ouvre l’écran Banque, puis le menu ⋯ de la ligne, et choisit « Défaire le rapprochement ».',
+      PAYMENT_DEPOSITED_SUPPLIER_TRANSFER:
+        'Ce virement est lié à une ligne du relevé. Un trésorier doit d’abord ouvrir l’écran Banque, puis le menu ⋯ de la ligne, et choisir « Défaire le rapprochement ». Le règlement pourra ensuite être annulé ici.',
       PAYMENT_CASH_BANKED:
         "Les espèces de ce règlement sont déjà parties à la banque : une remise d'espèces confirmée, datée du jour du règlement ou après, a vidé la caisse. Il ne peut plus être annulé ; il faut passer par une écriture comptable d'annulation.",
       PAYMENT_RECONCILED:
-        'Ce règlement est rattaché à une opération bancaire. Détachez-le de cette opération avant de pouvoir l’annuler.',
+        'Ce règlement est rattaché à une opération bancaire. Un trésorier doit d’abord le détacher : écran Banque, menu ⋯ de la ligne, « Défaire le rapprochement ».',
       FISCAL_YEAR_CLOSED:
         "Ce règlement appartient à un exercice comptable clôturé : il ne peut plus être annulé.",
     },
@@ -933,6 +937,8 @@ export default {
       unreconciled: 'Opérations du relevé encore à rapprocher : {count}',
       unreconciled_awaiting:
         'Opérations du relevé encore à rapprocher : {count} — plus {awaiting} remise(s) enregistrée(s) qui attendent le prochain relevé',
+      unlinked_transfers:
+        '— et {unlinked_transfers} virement(s) fournisseur saisi(s) pas encore lié(s) au relevé (Banque, « Lier à un règlement existant »)',
       last_cash_count: 'Dernier comptage le {date}',
       pending_cash: 'Caisse : {amount}',
       pending_cheques: 'Chèques à remettre : {count}, soit {amount}',
@@ -968,16 +974,27 @@ export default {
     delete_transaction_confirm: 'Cette opération sera supprimée définitivement. Confirmer ?',
     transaction_deleted: 'Opération supprimée.',
     unreconcile_transaction: 'Défaire le rapprochement',
-    unreconcile_confirm:
-      'Le rapprochement sera annulé et les écritures comptables qu’il a générées seront supprimées. L’opération repassera « à rapprocher ». Confirmer ?',
+    unreconcile_loading: 'Vérification en cours…',
+    unreconcile_direct:
+      'Le rapprochement sera annulé et les écritures comptables qu’il a générées seront supprimées.',
+    unreconcile_deleted:
+      'Ces règlements ont été créés depuis cette ligne. Ils seront supprimés avec leurs écritures comptables, et les factures seront de nouveau à régler :',
+    unreconcile_detached_client:
+      'Ces règlements viennent de l’import Excel. Ils restent enregistrés, avec leurs écritures ; seul leur lien avec cette ligne est retiré :',
+    unreconcile_detached_supplier:
+      'Ces règlements fournisseur restent enregistrés, avec leurs écritures ; seul leur lien avec cette ligne est retiré :',
+    unreconcile_payment_item: 'Facture {invoice} : {amount}',
+    unreconcile_supplier_hint:
+      'Si le règlement porte sur la mauvaise facture, un administrateur l’annule ensuite depuis la fiche de cette facture.',
+    unreconcile_back_to_pending: 'L’opération repassera « à rapprocher ».',
     transaction_unreconciled: 'Rapprochement annulé.',
     unreconcile_error_not_reconciled: 'Cette opération n’est pas rapprochée.',
     unreconcile_error_payment:
-      'Ce rapprochement tient à un règlement. Passez par l’annulation du règlement, depuis la facture concernée.',
+      'Cette opération est liée à un règlement par chèque ou en espèces : seul un rapprochement par virement peut être défait ici. Il faut passer par une écriture comptable de correction.',
     unreconcile_error_deposit:
       'Ce rapprochement tient à un bordereau de remise. Passez par les actions du bordereau.',
     unreconcile_error_fiscal_year_closed:
-      'Cette opération appartient à un exercice clôturé : son rapprochement ne peut plus être défait.',
+      'Cette opération, ou l’un de ses règlements, appartient à un exercice clôturé : son rapprochement ne peut plus être défait.',
     new_deposit: 'Nouveau bordereau',
     import_statement: 'Importer un relevé',
     import_default_account: 'Compte cible',
@@ -2569,6 +2586,8 @@ export default {
       numbers: 'Numéros',
       payment_date: 'Date du paiement',
       payment_id: 'Paiement',
+      payments_deleted: 'Règlements supprimés',
+      payments_detached: 'Règlements détachés',
       period: 'Période',
       question: 'Question',
       recipient: 'Destinataire',
@@ -2671,7 +2690,7 @@ export default {
       'Cette opération est déjà rapprochée : sa date, son montant et son compte ne peuvent plus changer, ni sa catégorie quand le rapprochement a généré ses écritures. Un trésorier doit d’abord défaire le rapprochement (menu ⋯ de la ligne).',
     NOT_RECONCILED: 'Cette opération n’est pas rapprochée.',
     RECONCILED_VIA_PAYMENT:
-      'Ce rapprochement tient à un règlement. Passez par l’annulation du règlement, depuis la facture concernée.',
+      'Cette opération est liée à un règlement par chèque ou en espèces : seul un rapprochement par virement peut être défait ici. Il faut passer par une écriture comptable de correction.',
     RECONCILED_VIA_DEPOSIT:
       'Ce rapprochement tient à un bordereau de remise. Passez par les actions du bordereau.',
     PROVISIONAL_DEPOSIT_LINE:
