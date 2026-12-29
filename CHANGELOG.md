@@ -11,6 +11,8 @@ Ce projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [1.21.0] — 2026-12-29
+
 ### Ajouté
 - **Un virement fournisseur jamais lié au relevé est signalé.** Un virement fournisseur saisi le jour où il part reste « en attente » tant qu'il n'est pas rattaché à sa ligne de relevé par « Lier à un règlement existant » ; oublié, ou saisi avec un mauvais montant (la liaison exige le montant exact), il le restait indéfiniment sans que rien ne le montre. L'étape « Rapprocher » de la séance de comptabilité compte désormais, dans son signal `unreconciled`, les virements fournisseur non liés (`deposited = False`) datés au plus tard à la fin du mois traité (`unlinked_transfers`). Les virements créés par l'import Excel en sont exclus : ces virements historiques n'ont jamais eu vocation à être liés, et les compter noierait le signal dès le premier mois.
 
