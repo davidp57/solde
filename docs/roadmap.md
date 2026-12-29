@@ -394,5 +394,5 @@ Three breakpoints: desktop (≥1200px, full 240px sidebar, ~1320px centered cont
 
 ## Not yet planned
 
-- **Lot UNRECONCILE-PAY** (BIZ-276/277) — undo, from the Bank screen, a client reconciliation held by a payment.
+- **Lot UNRECONCILE-PAY** (BIZ-276/277/279) — undo, from the Bank screen, a client or supplier reconciliation held by a payment. Requires PR #193.
 - **Lot SUPPLIER-ATTACH** (BIZ-278) — attach a file while entering a supplier invoice.

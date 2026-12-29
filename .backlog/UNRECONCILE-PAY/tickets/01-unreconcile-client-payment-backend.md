@@ -20,6 +20,6 @@ Files: `backend/services/bank_service.py`, `backend/services/payment.py`, `backe
 - [ ] Une facture en litige garde son statut.
 - [ ] Un virement importé d'Excel survit, détaché, et l'annulation de l'import fonctionne encore.
 - [ ] L'ancien lien `payment_id`, sans ligne dans `bank_transaction_payments`, est traité.
-- [ ] Refus sans aucune modification : exercice clôturé, règlement fournisseur, bordereau de remise.
+- [ ] Refus sans aucune modification : exercice clôturé, règlement fournisseur (jusqu'à BIZ-279), bordereau de remise.
 - [ ] Le dé-rapprochement simple se comporte comme avant.
 - [ ] Un secrétaire reçoit un 403.

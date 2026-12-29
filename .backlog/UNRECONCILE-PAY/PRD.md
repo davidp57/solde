@@ -1,7 +1,8 @@
-# Lot UNRECONCILE-PAY — Défaire depuis la Banque un rapprochement client tenu par un règlement
+# Lot UNRECONCILE-PAY — Défaire depuis la Banque un rapprochement tenu par un règlement
 
 Status: ⬜ ready
 Branch: feature/unreconcile-pay → PR → develop
+Depends on: PR #193 (annulation d'un règlement fournisseur), à merger avant BIZ-279
 
 ## Problem Statement
 
@@ -12,22 +13,30 @@ Les deux écrans se renvoient l'un à l'autre :
 - **Paiements → Annuler le règlement** refuse aussi (`PAYMENT_DEPOSITED`), parce qu'un virement créé depuis la Banque est marqué encaissé dès sa création.
   Sans ce premier refus, le lien avec la ligne bancaire en déclencherait un second (`PAYMENT_RECONCILED`), qui demande de détacher le règlement : aucun écran ne le permet.
 
+Un virement fournisseur est dans la même impasse.
+La PR #193 ouvre l'annulation des règlements fournisseur, mais la refuse tant que le règlement est lié au relevé.
+
 La seule issue est une correction en base.
 Le lot [UNRECONCILE](../UNRECONCILE/PRD.md) avait laissé ce cas hors de son périmètre, en comptant sur l'annulation de règlement ; or celle-ci ne couvre pas les virements.
 
 ## Solution
 
-**Défaire le rapprochement**, dans le menu de la ligne bancaire, accepte aussi une ligne d'encaissement tenue par un ou plusieurs virements client.
+**Défaire le rapprochement**, dans le menu de la ligne bancaire, accepte aussi une ligne tenue par un ou plusieurs virements, client ou fournisseur.
 La ligne redevient « à rapprocher » ; il suffit ensuite de la rapprocher avec la bonne facture.
 
 Le sort du règlement dépend de son origine :
 
-| Origine du virement client | Effet |
+| Virement | Effet |
 |---|---|
-| Créé depuis la ligne bancaire | Le règlement et ses écritures sont supprimés, le statut de la facture est recalculé |
-| Créé par un import Excel encore appliqué, puis lié à la ligne | Le règlement et ses écritures restent, seul le lien est retiré |
+| Client, créé depuis la ligne bancaire | Le règlement et ses écritures sont supprimés, le statut de la facture est recalculé |
+| Client, créé par un import Excel encore appliqué, puis lié à la ligne | Le règlement et ses écritures restent, seul le lien est retiré |
+| Fournisseur, quelle que soit son origine | Le règlement et ses écritures restent, seul le lien est retiré |
 
 Un virement client ne se saisit pas à la main (`_validate_manual_client_payment_method`) : ces deux origines sont les seules.
+
+Un virement fournisseur peut être saisi avant l'arrivée du relevé, et rien ne le distingue ensuite d'un virement créé depuis la ligne.
+Il est donc toujours détaché, jamais supprimé.
+S'il porte sur la mauvaise facture, on l'annule ensuite depuis la fiche de la facture (PR #193).
 
 ## Implementation Decisions
 
@@ -41,7 +50,6 @@ Un virement client ne se saisit pas à la main (`_validate_manual_client_payment
 
 ## Out of Scope
 
-- **Les règlements fournisseur.** Ils sont dans la même impasse, et la PR #193 ne la lève pas : elle refuse l'annulation d'un règlement lié au relevé. Extension à décider.
 - Les rapprochements tenus par un bordereau de remise.
 - Le changement direct de facture sur un règlement existant.
 
@@ -51,3 +59,4 @@ Un virement client ne se saisit pas à la main (`_validate_manual_client_payment
 |---|---|---|
 | [BIZ-276](tickets/01-unreconcile-client-payment-backend.md) | Dé-rapprochement d'une ligne tenue par des virements client | ⬜ |
 | [BIZ-277](tickets/02-unreconcile-client-payment-ui.md) | Confirmation détaillée et messages dans l'interface | ⬜ |
+| [BIZ-279](tickets/03-unreconcile-supplier-payment.md) | Détacher un virement fournisseur de sa ligne bancaire | ⬜ |
