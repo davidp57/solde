@@ -20,7 +20,7 @@ Solde (⚖️) is the accounting web app for a French *loi 1901* non-profit (sou
 
 ## Wiki des projets
 
-**Règles du wiki, version 2026-12-28c.** David keeps a wiki of all his projects in the private repo `davidp57/wiki-projets` (usual clone: `D:\dev\wiki-projets`). The same rules, in full, are in its `CLAUDE.md`, section « Règles de gestion imposées aux sessions de projet ». This repo is **public**: never copy wiki content here.
+**Règles du wiki, version 2026-12-29.** David keeps a wiki of all his projects in the private repo `davidp57/wiki-projets` (usual clone: `D:\dev\wiki-projets`). The same rules, in full, are in its `CLAUDE.md`, section « Règles de gestion imposées aux sessions de projet ». This repo is **public**: never copy wiki content here.
 
 - **Find the pages**: `grep -rl "davidp57/solde" wiki/projets`; each project page declares `depots: [owner/repo, …]`, and a project can have several. If there is none, tell David at the start of the session and offer to create one from `wiki/projets/_modele/index.md` with `depots:` filled in; create it only with his agreement.
 - **At the start**: `git pull` the wiki. If its rules version is newer than the one above, tell David and offer to update this section. Read the project pages; open a doc or a `wiki/sujets/` page only if its `resume:` relates to today's work. Remind David of the « À faire » items that are late, blocked or related to his request.
@@ -31,6 +31,7 @@ Solde (⚖️) is the accounting web app for a French *loi 1901* non-profit (sou
   - Wiki, rest of the page: where production runs, project decisions, the association's accounting practice that the user manual does not cover.
 - **Form**: every wiki page has `type:` and a one-sentence `resume:`. The entry page stays around 100 lines, details go in `docs/`. « À faire » is a plain list without numbers or dates. « État » is a few stable lines: no version, ticket count or release date, point to the source. Before committing the removal of « À faire » lines, tell David why (done, ticket #n, obsolete), and create the missing ticket if the idea is worth keeping. The root `index.md` is generated: never edit it.
 - **Content**: code, README and tickets are the reference; the wiki does not repeat them. No secrets (location and kind are enough), no raw session log. A non-obvious DCS rule carries a status (`etabli`, `suppose`, `contredit`), how it was checked, the DCS version and the date.
+- **Pull requests**: unless David says otherwise, the session merges its own PRs into `develop` once CI is green, there is no conflict and the code review is done. Merging into `main` and pushing tags stay with David (see « Default action workflow »).
 
 ## Commands
 
