@@ -34,8 +34,10 @@ from backend.schemas.bank import (
     BankTransactionClientPaymentsCreate,
     BankTransactionCreate,
     BankTransactionUpdate,
+    BankUnreconcilePreview,
     DepositCreate,
     DepositUpdate,
+    UnreconcilePaymentEffect,
 )
 from backend.services import cheque_grouping
 from backend.services import payment as payment_service
@@ -845,12 +847,14 @@ class UnreconcileError(ValueError):
 #: Refusal codes for :func:`unreconcile_transaction`, mapped to their API message.
 UNRECONCILE_REFUSAL_MESSAGES: dict[str, str] = {
     "NOT_RECONCILED": "transaction is not reconciled",
-    "RECONCILED_VIA_PAYMENT": ("reconciliation is held by a payment — cancel the payment instead"),
+    "RECONCILED_VIA_PAYMENT": (
+        "reconciliation is held by a cheque or cash payment and cannot be undone from the bank line"
+    ),
     "RECONCILED_VIA_DEPOSIT": (
         "reconciliation is held by a deposit slip — act on the slip instead"
     ),
     "FISCAL_YEAR_CLOSED": (
-        "transaction belongs to a closed fiscal year and cannot be unreconciled"
+        "transaction or its payment belongs to a closed fiscal year and cannot be unreconciled"
     ),
 }
 
@@ -903,65 +907,140 @@ def is_category_locked(tx: BankTransaction, payment_ids: Sequence[int]) -> bool:
     return find_deposit_id_for_transaction(tx) is None
 
 
-async def unreconcile_transaction(db: AsyncSession, tx: BankTransaction) -> int:
-    """Undo a plain reconciliation and drop the entries it generated.
+async def _load_line_payments(
+    db: AsyncSession, tx: BankTransaction
+) -> list[tuple[Payment, Invoice]]:
+    """Return the payments holding *tx* (current or legacy link), each with its invoice."""
+    payment_ids = await get_transaction_payment_ids(db, tx.id)
+    rows = await db.execute(
+        select(Payment, Invoice)
+        .join(Invoice, Invoice.id == Payment.invoice_id)
+        .where(Payment.id.in_(payment_ids))
+        .order_by(Payment.id)
+    )
+    return [(payment, invoice) for payment, invoice in rows.all()]
 
-    Returns the number of accounting entries removed — zero is a normal outcome, and
-    the common one: a `no_entry` transaction generates none, and neither does a
-    category absent from the engine's trigger map.
 
-    Only the direct path (:func:`reconcile_transactions_bulk`) is undone here. A
-    reconciliation held by a payment or by a deposit slip is refused with its own
-    code: undoing the flag alone would leave the payment or the slip pointing at a
-    line that no longer claims them, and undoing *them* is another operation
-    entirely.
+async def _find_unreconcile_refusal(
+    db: AsyncSession, tx: BankTransaction, payments: Sequence[Payment]
+) -> str | None:
+    """Return the refusal code blocking an unreconciliation, or None if it is allowed."""
+    if not tx.reconciled:
+        return "NOT_RECONCILED"
+    # Only transfers are born from, or linked to, a bank line. A cheque or cash held
+    # by an old link also lives in a slip or in the till, which this would not undo.
+    if any(payment.method != PaymentMethod.VIREMENT for payment in payments):
+        return "RECONCILED_VIA_PAYMENT"
+    # A provisional line still ``manual`` was never reconciled by its slip — the slip
+    # leaves it open, only a merge or the button closes it — so the button's work can
+    # be undone like any other. A line held by payments is no slip, whatever its label.
+    if (
+        not payments
+        and find_deposit_id_for_transaction(tx) is not None
+        and not is_provisional_deposit_line(tx)
+    ):
+        return "RECONCILED_VIA_DEPOSIT"
+    for day in {tx.date, *(payment.date for payment in payments)}:
+        fiscal_year = await find_fiscal_year_for_date(db, day)
+        if fiscal_year is not None and fiscal_year.status == FiscalYearStatus.CLOSED:
+            return "FISCAL_YEAR_CLOSED"
+    return None
+
+
+async def _count_entries(
+    db: AsyncSession, source_type: EntrySourceType, source_ids: Collection[int]
+) -> int:
+    result = await db.execute(
+        select(func.count())
+        .select_from(AccountingEntry)
+        .where(AccountingEntry.source_type == source_type)
+        .where(AccountingEntry.source_id.in_(source_ids))
+    )
+    return int(result.scalar_one())
+
+
+async def preview_unreconcile(db: AsyncSession, tx: BankTransaction) -> BankUnreconcilePreview:
+    """Describe what undoing the reconciliation of *tx* would do, or why it is refused.
+
+    A client transfer created from the line exists only because of it: it is deleted.
+    One an applied Excel import created is only detached, or that import could no
+    longer be undone. A supplier transfer is always detached: it may have been entered
+    before the statement arrived, and nothing tells the two origins apart afterwards.
+    """
+    held = await _load_line_payments(db, tx)
+    refusal = await _find_unreconcile_refusal(db, tx, [payment for payment, _ in held])
+    if refusal is not None:
+        return BankUnreconcilePreview(
+            transaction_id=tx.id, can_unreconcile=False, reason_code=refusal
+        )
+
+    effects: list[UnreconcilePaymentEffect] = []
+    for payment, invoice in held:
+        detached = invoice.type != InvoiceType.CLIENT or await payment_service.is_imported_payment(
+            db, payment.id
+        )
+        effects.append(
+            UnreconcilePaymentEffect(
+                payment_id=payment.id,
+                invoice_number=invoice.number,
+                invoice_type=InvoiceType(invoice.type),
+                amount=payment.amount,
+                effect="detached" if detached else "deleted",
+            )
+        )
+    if held:
+        deleted_ids = [effect.payment_id for effect in effects if effect.effect == "deleted"]
+        entry_count = await _count_entries(db, EntrySourceType.PAYMENT, deleted_ids)
+    else:
+        entry_count = await _count_entries(db, EntrySourceType.BANK_TRANSACTION, [tx.id])
+    return BankUnreconcilePreview(
+        transaction_id=tx.id,
+        can_unreconcile=True,
+        payments=effects,
+        entries_deleted=entry_count,
+    )
+
+
+async def unreconcile_transaction(db: AsyncSession, tx: BankTransaction) -> BankUnreconcilePreview:
+    """Undo the reconciliation of *tx* as a whole, and return what was done.
+
+    A direct reconciliation (:func:`reconcile_transactions_bulk`) loses the entries it
+    generated — often none: a `no_entry` transaction generates none, and neither does
+    a category absent from the engine's trigger map. A line held by transfers releases
+    all of them, each deleted or detached as :func:`preview_unreconcile` says. A line
+    held by a deposit slip is refused: the slip is what has to be acted on.
     """
     from backend.services import accounting_engine  # noqa: PLC0415
 
-    if not tx.reconciled:
-        raise UnreconcileError("NOT_RECONCILED", UNRECONCILE_REFUSAL_MESSAGES["NOT_RECONCILED"])
-
-    if tx.payment_id is not None:
+    outcome = await preview_unreconcile(db, tx)
+    if outcome.reason_code is not None:
         raise UnreconcileError(
-            "RECONCILED_VIA_PAYMENT", UNRECONCILE_REFUSAL_MESSAGES["RECONCILED_VIA_PAYMENT"]
-        )
-    linked = await db.execute(
-        select(bank_transaction_payments.c.transaction_id).where(
-            bank_transaction_payments.c.transaction_id == tx.id
-        )
-    )
-    if linked.first() is not None:
-        raise UnreconcileError(
-            "RECONCILED_VIA_PAYMENT", UNRECONCILE_REFUSAL_MESSAGES["RECONCILED_VIA_PAYMENT"]
+            outcome.reason_code, UNRECONCILE_REFUSAL_MESSAGES[outcome.reason_code]
         )
 
-    # A provisional line still ``manual`` was never reconciled by its slip — the slip
-    # leaves it open, only a merge or the button closes it — so the button's work can
-    # be undone like any other.
-    if find_deposit_id_for_transaction(tx) is not None and not is_provisional_deposit_line(tx):
-        raise UnreconcileError(
-            "RECONCILED_VIA_DEPOSIT", UNRECONCILE_REFUSAL_MESSAGES["RECONCILED_VIA_DEPOSIT"]
-        )
-
-    fiscal_year = await find_fiscal_year_for_date(db, tx.date)
-    if fiscal_year is not None and fiscal_year.status == FiscalYearStatus.CLOSED:
-        raise UnreconcileError(
-            "FISCAL_YEAR_CLOSED", UNRECONCILE_REFUSAL_MESSAGES["FISCAL_YEAR_CLOSED"]
-        )
-
-    removed = await db.execute(
-        select(func.count())
-        .select_from(AccountingEntry)
-        .where(AccountingEntry.source_type == EntrySourceType.BANK_TRANSACTION)
-        .where(AccountingEntry.source_id == tx.id)
-    )
-    entry_count = int(removed.scalar_one())
-    await accounting_engine.delete_entries_for_source(db, EntrySourceType.BANK_TRANSACTION, tx.id)
+    held = await _load_line_payments(db, tx)
     tx.reconciled = False
     tx.reconciled_with = None
+    tx.payment_id = None
+    await db.execute(
+        delete(bank_transaction_payments).where(bank_transaction_payments.c.transaction_id == tx.id)
+    )
+    await db.flush()
+
+    if held:
+        effect_by_payment = {effect.payment_id: effect.effect for effect in outcome.payments}
+        for payment, _invoice in held:
+            if effect_by_payment[payment.id] == "deleted":
+                await payment_service.delete_payment_and_entries(db, payment)
+            else:
+                await payment_service.restore_unlinked_state(db, payment)
+    else:
+        await accounting_engine.delete_entries_for_source(
+            db, EntrySourceType.BANK_TRANSACTION, tx.id
+        )
     await db.flush()
     await db.refresh(tx)
-    return entry_count
+    return outcome
 
 
 async def delete_transaction(db: AsyncSession, tx: BankTransaction) -> None:

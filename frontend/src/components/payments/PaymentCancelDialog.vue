@@ -119,7 +119,14 @@ const depositText = computed(() => {
 
 const refusalText = computed(() => {
   const code = preview.value?.reason_code
-  return code ? t(`payments.cancel_refused.${code}`) : ''
+  if (!code) return ''
+  // A transfer that reached the bank has a way back that a banked cheque has not.
+  if (code === 'PAYMENT_DEPOSITED' && props.payment?.method === 'virement') {
+    return props.payment.invoice_type === 'fournisseur'
+      ? t('payments.cancel_refused.PAYMENT_DEPOSITED_SUPPLIER_TRANSFER')
+      : t('payments.cancel_refused.PAYMENT_DEPOSITED_CLIENT_TRANSFER')
+  }
+  return t(`payments.cancel_refused.${code}`)
 })
 
 async function confirm(): Promise<void> {

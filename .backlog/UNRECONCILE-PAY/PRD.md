@@ -1,6 +1,6 @@
 # Lot UNRECONCILE-PAY — Défaire depuis la Banque un rapprochement tenu par un règlement
 
-Status: ⬜ ready
+Status: ✅ done
 Branch: feature/unreconcile-pay → PR → develop
 Depends on: PR #193 (annulation d'un règlement fournisseur), à merger avant BIZ-279
 
@@ -48,6 +48,10 @@ S'il porte sur la mauvaise facture, on l'annule ensuite depuis la fiche de la fa
 - **Audit** : l'entrée de dé-rapprochement porte les factures, les montants, et les règlements supprimés ou détachés.
 - **`cancel_payment` ne change pas** : l'écran Paiements refuse toujours un virement encaissé. Son message indique désormais le chemin par la Banque.
 
+- **Virement importé d'Excel** : une fois détaché, il reprend l'état « encaissé » laissé par l'import, car l'annulation de cet import compare le règlement champ par champ.
+- **Chèque ou espèces liés par l'ancien champ `payment_id`** : refusés (`RECONCILED_VIA_PAYMENT`), car ils vivent aussi dans un bordereau ou dans la caisse.
+- **Facture partiellement payée ou archivée** : si son dernier règlement est supprimé, elle redevient « envoyée ».
+
 ## Out of Scope
 
 - Les rapprochements tenus par un bordereau de remise.
@@ -57,6 +61,6 @@ S'il porte sur la mauvaise facture, on l'annule ensuite depuis la fiche de la fa
 
 | Ticket | Titre | Statut |
 |---|---|---|
-| [BIZ-276](tickets/01-unreconcile-client-payment-backend.md) | Dé-rapprochement d'une ligne tenue par des virements client | ⬜ |
-| [BIZ-277](tickets/02-unreconcile-client-payment-ui.md) | Confirmation détaillée et messages dans l'interface | ⬜ |
-| [BIZ-279](tickets/03-unreconcile-supplier-payment.md) | Détacher un virement fournisseur de sa ligne bancaire | ⬜ |
+| [BIZ-276](tickets/01-unreconcile-client-payment-backend.md) | Dé-rapprochement d'une ligne tenue par des virements client | ✅ |
+| [BIZ-277](tickets/02-unreconcile-client-payment-ui.md) | Confirmation détaillée et messages dans l'interface | ✅ |
+| [BIZ-279](tickets/03-unreconcile-supplier-payment.md) | Détacher un virement fournisseur de sa ligne bancaire | ✅ |

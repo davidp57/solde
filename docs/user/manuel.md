@@ -348,7 +348,9 @@ Un règlement enregistré ne se modifie plus (montant, date et mode sont figés)
 
 Les règlements **fournisseurs** suivent les mêmes règles que les règlements clients, à une exception près : un paiement fournisseur en **espèces** reste annulable même après une remise d'espèces, car l'annulation remet l'argent en caisse au lieu d'en retirer.
 
-En revanche, un virement reçu, un règlement déjà rapproché avec une opération bancaire ou appartenant à un exercice clôturé ne peuvent plus être annulés — dans ces cas, il faut passer par une écriture comptable de correction.
+Un **virement** déjà rapproché avec une ligne du relevé ne s'annule pas ici : il faut d'abord défaire le rapprochement dans l'écran **Banque** (voir [Corriger un virement rapproché avec la mauvaise facture](#corriger-un-virement-rapproché-avec-la-mauvaise-facture)).
+
+En revanche, un chèque dont la remise est confirmée ou un règlement qui appartient à un exercice clôturé ne peuvent plus être annulés — dans ces cas, il faut passer par une écriture comptable de correction.
 
 Un règlement créé par l'**import Excel** ne s'annule pas non plus ici : le supprimer à la main empêcherait ensuite d'annuler cet import. C'est l'annulation d'import qui le supprime.
 
@@ -465,12 +467,36 @@ L'application n'écarte jamais une ligne d'elle-même : les deux sont importées
 
 Le rapprochement est le verrou de tout le reste : une opération rapprochée ne peut plus être ni modifiée ni supprimée. Pour revenir en arrière — catégorie erronée découverte après coup, clic malheureux sur « Tout rapprocher », ligne rapprochée alors qu'elle faisait doublon — ouvrez le menu **…** de la ligne et choisissez **Défaire le rapprochement**. L'opération repasse « à rapprocher » et les écritures comptables que le rapprochement avait générées sont supprimées. Réservé au trésorier et à l'administrateur.
 
-Le geste ne défait que le rapprochement fait depuis l'écran Banque. Trois cas sont refusés, avec le message qui indique par où passer :
+Une fenêtre annonce d'abord ce qui va se passer ; rien n'est modifié avant votre confirmation. Une ligne liée à un ou plusieurs virements se défait en entier (voir la section suivante).
 
-- **Le rapprochement tient à un règlement** (vous l'aviez créé ou rattaché depuis la ligne) : c'est le règlement qu'il faut annuler, depuis la facture concernée.
+Trois cas sont refusés, avec le message qui indique par où passer :
+
+- **La ligne est liée à un règlement par chèque ou en espèces** (données anciennes) : il faut passer par une écriture comptable de correction.
 - **Le rapprochement tient à un bordereau de remise** : la ligne *est* le bordereau, passez par les actions du bordereau.
   Exception : une ligne de remise **qui attend encore son relevé** et que vous aviez rapprochée à la main, quand c'était encore possible, peut être dé-rapprochée. Le plus simple reste toutefois de la rattacher à sa ligne du relevé (voir *Remises en banque*).
-- **L'opération appartient à un exercice clôturé** : défaire une écriture d'un exercice clos relève d'une contre-passation, pas d'une correction.
+- **L'opération, ou l'un de ses règlements, appartient à un exercice clôturé** : défaire une écriture d'un exercice clos relève d'une contre-passation, pas d'une correction.
+
+### Corriger un virement rapproché avec la mauvaise facture
+
+**Virement reçu d'un client** (trésorier ou administrateur) :
+
+1. Dans **Banque**, ouvrir le menu **⋯** de la ligne et choisir **Défaire le rapprochement**.
+2. Vérifier les factures et les montants affichés, puis confirmer.
+   Le règlement et ses écritures sont supprimés, et la facture est de nouveau à régler.
+3. Sur la même ligne, choisir **Créer un règlement client** et sélectionner la bonne facture.
+
+Si la ligne réglait plusieurs factures, tous ses règlements sont défaits d'un coup : refaites toute la répartition.
+
+> Un règlement venu de l'**import Excel** n'est pas supprimé, seulement détaché de la ligne. C'est l'annulation d'import qui le supprime.
+
+**Virement envoyé à un fournisseur** :
+
+1. Dans **Banque**, le trésorier ouvre le menu **⋯** de la ligne et choisit **Défaire le rapprochement**.
+   Le règlement reste enregistré, avec ses écritures ; seul son lien avec la ligne est retiré.
+2. Si le règlement porte sur la mauvaise facture, l'administrateur l'annule depuis la fiche de cette facture (voir [Annuler un règlement saisi par erreur](#annuler-un-règlement-saisi-par-erreur)).
+3. Sur la ligne, choisir **Créer un règlement fournisseur** avec la bonne facture.
+
+Si seule la ligne était la mauvaise, sautez l'étape 2 et rattachez le règlement à la bonne ligne avec **Lier à un règlement existant**.
 
 ### Supprimer une opération
 

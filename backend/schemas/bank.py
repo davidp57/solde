@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date as _Date
 from decimal import Decimal as _Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -13,6 +14,7 @@ from backend.models.bank import (
     BankTransactionSource,
     DepositType,
 )
+from backend.models.invoice import InvoiceType
 
 
 class BankTransactionCreate(BaseModel):
@@ -46,6 +48,32 @@ class BankTransactionRead(BaseModel):
     provisional_deposit: bool = False
 
     model_config = {"from_attributes": True}
+
+
+class UnreconcilePaymentEffect(BaseModel):
+    """What undoing a reconciliation does to one payment held by the bank line."""
+
+    payment_id: int
+    invoice_number: str
+    invoice_type: InvoiceType
+    amount: _Decimal
+    #: ``deleted``: the payment and its entries go. ``detached``: only the link goes.
+    effect: Literal["deleted", "detached"]
+
+
+class BankUnreconcilePreview(BaseModel):
+    """Eligibility and side effects of undoing a reconciliation.
+
+    ``reason_code`` is set only when ``can_unreconcile`` is False; ``payments`` is
+    empty for a direct reconciliation, which no payment holds.
+    """
+
+    transaction_id: int
+    can_unreconcile: bool
+    reason_code: str | None = None
+    payments: list[UnreconcilePaymentEffect] = Field(default_factory=list)
+    #: Accounting entries deleted: the line's own, or those of the deleted payments.
+    entries_deleted: int = 0
 
 
 class BankImportDuplicate(BaseModel):

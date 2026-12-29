@@ -17,6 +17,7 @@ from backend.models.accounting_rule import (
     EntrySide,
     TriggerType,
 )
+from backend.models.audit_log import AuditLog
 from backend.models.bank import (
     BankTransaction,
     BankTransactionCategory,
@@ -27,9 +28,19 @@ from backend.models.bank import (
 from backend.models.cash import CashEntrySource, CashMovementType, CashRegister
 from backend.models.contact import Contact, ContactType
 from backend.models.fiscal_year import FiscalYear, FiscalYearStatus
+from backend.models.import_run import (
+    ImportEffectAction,
+    ImportOperation,
+    ImportOperationDecision,
+    ImportOperationStatus,
+    ImportRun,
+    ImportRunStatus,
+)
 from backend.models.invoice import Invoice, InvoiceStatus, InvoiceType
 from backend.models.payment import Payment, PaymentMethod
 from backend.models.user import User
+from backend.services import checklist_service, import_reversible
+from backend.services.accounting_engine import seed_default_rules
 
 
 def _shift_month(value: date, months: int) -> date:
@@ -909,28 +920,6 @@ class TestUnreconcileTransaction:
         assert r.status_code == 409
         assert r.json()["detail"]["code"] == "NOT_RECONCILED"
 
-    async def test_payment_backed_reconciliation_is_refused(
-        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
-    ):
-        invoice = await _make_client_invoice(db_session)
-        create = await client.post(
-            "/api/bank/transactions",
-            json={"date": "2024-05-01", "amount": "150.00", "description": "VIR DUPONT"},
-            headers=auth_headers,
-        )
-        tx_id = create.json()["id"]
-        linked = await client.post(
-            f"/api/bank/transactions/{tx_id}/create-client-payment",
-            json={"invoice_id": invoice.id},
-            headers=auth_headers,
-        )
-        assert linked.status_code == 201
-
-        r = await client.post(f"/api/bank/transactions/{tx_id}/unreconcile", headers=auth_headers)
-
-        assert r.status_code == 409
-        assert r.json()["detail"]["code"] == "RECONCILED_VIA_PAYMENT"
-
     @pytest.mark.parametrize(
         ("field", "value"),
         [
@@ -982,6 +971,409 @@ class TestUnreconcileTransaction:
 
     async def test_unknown_transaction_returns_404(self, client: AsyncClient, auth_headers: dict):
         r = await client.post("/api/bank/transactions/999999/unreconcile", headers=auth_headers)
+        assert r.status_code == 404
+
+
+async def _statement_line(client: AsyncClient, headers: dict, amount: str) -> int:
+    response = await client.post(
+        "/api/bank/transactions",
+        json={"date": "2024-05-01", "amount": amount, "description": "VIR TEST"},
+        headers=headers,
+    )
+    assert response.status_code == 201
+    return response.json()["id"]
+
+
+async def _payment_entries(db: AsyncSession) -> list[AccountingEntry]:
+    result = await db.execute(
+        select(AccountingEntry).where(AccountingEntry.source_type == EntrySourceType.PAYMENT)
+    )
+    return list(result.scalars().all())
+
+
+async def _mark_payment_imported(
+    db: AsyncSession, payment: Payment, *, deposited: bool = False
+) -> int:
+    """Attach *payment* to an applied import run, as executing one would; return the run id."""
+    payment.deposited = deposited
+    payment.deposit_date = payment.date if deposited else None
+    run = ImportRun(import_type="gestion", status=ImportRunStatus.COMPLETED, file_hash="x" * 64)
+    db.add(run)
+    await db.flush()
+    operation = ImportOperation(
+        run_id=run.id,
+        position=1,
+        operation_type="client_payment_row_import",
+        title="Règlement importé",
+        decision=ImportOperationDecision.APPLY,
+        status=ImportOperationStatus.APPLIED,
+    )
+    db.add(operation)
+    await db.flush()
+    await db.refresh(payment)
+    await import_reversible._record_effect(
+        db,
+        operation=operation,
+        position=1,
+        entity_type="payment",
+        action=ImportEffectAction.CREATE,
+        before_snapshot=None,
+        after_snapshot=import_reversible._serialize_instance(payment),
+    )
+    await db.commit()
+    return run.id
+
+
+class TestUnreconcileTransfers:
+    """UNRECONCILE-PAY — undoing a line held by client or supplier transfers."""
+
+    async def _create(
+        self, client: AsyncClient, headers: dict, tx_id: int, invoice_id: int, kind: str = "client"
+    ) -> None:
+        r = await client.post(
+            f"/api/bank/transactions/{tx_id}/create-{kind}-payment",
+            json={"invoice_id": invoice_id},
+            headers=headers,
+        )
+        assert r.status_code == 201, r.text
+
+    async def _link(
+        self, client: AsyncClient, headers: dict, tx_id: int, payment_id: int, kind: str
+    ) -> None:
+        r = await client.post(
+            f"/api/bank/transactions/{tx_id}/link-{kind}-payment",
+            json={"payment_id": payment_id},
+            headers=headers,
+        )
+        assert r.status_code == 200, r.text
+
+    async def _preview(self, client: AsyncClient, headers: dict, tx_id: int) -> dict:
+        r = await client.get(f"/api/bank/transactions/{tx_id}/unreconcile-preview", headers=headers)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    async def _undo(self, client: AsyncClient, headers: dict, tx_id: int) -> dict:
+        r = await client.post(f"/api/bank/transactions/{tx_id}/unreconcile", headers=headers)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    async def _assert_refused(
+        self, client: AsyncClient, headers: dict, tx_id: int, code: str
+    ) -> None:
+        preview = await self._preview(client, headers, tx_id)
+        assert preview["can_unreconcile"] is False
+        assert preview["reason_code"] == code
+        r = await client.post(f"/api/bank/transactions/{tx_id}/unreconcile", headers=headers)
+        assert r.status_code == 409
+        assert r.json()["detail"]["code"] == code
+
+    async def test_wrong_client_invoice_can_be_corrected(
+        self, client: AsyncClient, db_session: AsyncSession, tresorier_auth_headers: dict
+    ):
+        await seed_default_rules(db_session)
+        wrong = await _make_client_invoice(db_session, number="F-A")
+        right = await _make_client_invoice(db_session, number="F-B")
+        tx_id = await _statement_line(client, tresorier_auth_headers, "150.00")
+        await self._create(client, tresorier_auth_headers, tx_id, wrong.id)
+        first_entries = len(await _payment_entries(db_session))
+        assert first_entries > 0
+
+        preview = await self._preview(client, tresorier_auth_headers, tx_id)
+        assert preview["can_unreconcile"] is True
+        assert preview["entries_deleted"] == first_entries
+        assert [(p["invoice_number"], p["effect"]) for p in preview["payments"]] == [
+            ("F-A", "deleted")
+        ]
+
+        undone = await self._undo(client, tresorier_auth_headers, tx_id)
+
+        assert undone["reconciled"] is False
+        assert undone["reconciled_with"] is None
+        assert undone["payment_id"] is None
+        assert undone["payment_ids"] == []
+        assert undone["detected_category"] == "customer_payment"
+        await db_session.refresh(wrong)
+        assert wrong.status == InvoiceStatus.SENT
+        assert wrong.paid_amount == Decimal("0")
+        assert await _payment_entries(db_session) == []
+
+        await self._create(client, tresorier_auth_headers, tx_id, right.id)
+        await db_session.refresh(wrong)
+        await db_session.refresh(right)
+        assert wrong.status == InvoiceStatus.SENT
+        assert right.status == InvoiceStatus.PAID
+        assert len(await _payment_entries(db_session)) == first_entries
+
+    async def test_line_settling_several_invoices_is_undone_as_a_whole(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        """One invoice falls back to partial, one to sent, one stays disputed."""
+        partial = await _make_client_invoice(db_session, number="F-P")
+        db_session.add(
+            Payment(
+                invoice_id=partial.id,
+                contact_id=partial.contact_id,
+                amount=Decimal("50.00"),
+                date=date(2024, 3, 2),
+                method=PaymentMethod.CHEQUE,
+            )
+        )
+        # Only partly paid by the line, so it is "partial" when the line is undone.
+        underpaid = await _make_client_invoice(db_session, number="F-U")
+        disputed = await _make_client_invoice(db_session, number="F-D")
+        disputed.status = InvoiceStatus.DISPUTED
+        await db_session.commit()
+        tx_id = await _statement_line(client, auth_headers, "300.00")
+        r = await client.post(
+            f"/api/bank/transactions/{tx_id}/create-client-payments",
+            json={
+                "allocations": [
+                    {"invoice_id": partial.id, "amount": "100.00"},
+                    {"invoice_id": underpaid.id, "amount": "50.00"},
+                    {"invoice_id": disputed.id, "amount": "150.00"},
+                ]
+            },
+            headers=auth_headers,
+        )
+        assert r.status_code == 201
+        for invoice in (partial, underpaid):
+            await db_session.refresh(invoice)
+        assert partial.status == InvoiceStatus.PAID
+        assert underpaid.status == InvoiceStatus.PARTIAL
+
+        preview = await self._preview(client, auth_headers, tx_id)
+        assert [p["invoice_number"] for p in preview["payments"]] == ["F-P", "F-U", "F-D"]
+        await self._undo(client, auth_headers, tx_id)
+
+        for invoice in (partial, underpaid, disputed):
+            await db_session.refresh(invoice)
+        assert (partial.status, partial.paid_amount) == (InvoiceStatus.PARTIAL, Decimal("50.00"))
+        assert (underpaid.status, underpaid.paid_amount) == (InvoiceStatus.SENT, Decimal("0"))
+        assert (disputed.status, disputed.paid_amount) == (InvoiceStatus.DISPUTED, Decimal("0"))
+        remaining = (await db_session.execute(select(Payment))).scalars().all()
+        assert [p.method for p in remaining] == [PaymentMethod.CHEQUE]
+
+    async def test_archived_invoice_is_due_again(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        """Left archived, an unpaid invoice would vanish from every list of what is due."""
+        invoice = await _make_client_invoice(db_session)
+        tx_id = await _statement_line(client, auth_headers, "150.00")
+        await self._create(client, auth_headers, tx_id, invoice.id)
+        await db_session.refresh(invoice)
+        invoice.status = InvoiceStatus.ARCHIVED
+        await db_session.commit()
+
+        await self._undo(client, auth_headers, tx_id)
+
+        await db_session.refresh(invoice)
+        assert invoice.status == InvoiceStatus.SENT
+
+    @pytest.mark.parametrize("cashed_in_by_import", [False, True])
+    async def test_imported_client_transfer_survives_and_its_import_can_be_undone(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        auth_headers: dict,
+        cashed_in_by_import: bool,
+    ):
+        payment = await _make_client_virement_payment(db_session)
+        payment_id = payment.id
+        run_id = await _mark_payment_imported(db_session, payment, deposited=cashed_in_by_import)
+        tx_id = await _statement_line(client, auth_headers, "150.00")
+        await self._link(client, auth_headers, tx_id, payment_id, "client")
+
+        preview = await self._preview(client, auth_headers, tx_id)
+        assert [p["effect"] for p in preview["payments"]] == ["detached"]
+        assert preview["entries_deleted"] == 0
+        await self._undo(client, auth_headers, tx_id)
+
+        await db_session.refresh(payment)
+        assert payment.deposited is cashed_in_by_import
+        assert payment.deposit_date == (payment.date if cashed_in_by_import else None)
+
+        undo = await client.post(f"/api/import/runs/{run_id}/undo", headers=auth_headers)
+        assert undo.status_code == 200, undo.text
+        remaining = await db_session.execute(select(Payment.id).where(Payment.id == payment_id))
+        assert remaining.scalar_one_or_none() is None
+
+    async def test_legacy_payment_link_is_undone(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        """A line pointing at its payment only through `payment_id`, without association row."""
+        payment = await _make_client_virement_payment(db_session)
+        invoice_id = payment.invoice_id
+        payment.deposited = True
+        tx = BankTransaction(
+            date=date(2024, 5, 1),
+            amount=Decimal("150.00"),
+            description="VIR",
+            source=BankTransactionSource.IMPORT_OFX,
+            reconciled=True,
+            reconciled_with="F-2024-103",
+            payment_id=payment.id,
+        )
+        db_session.add(tx)
+        await db_session.commit()
+
+        undone = await self._undo(client, auth_headers, tx.id)
+
+        assert undone["payment_ids"] == []
+        assert (await db_session.execute(select(Payment))).scalars().all() == []
+        invoice = await db_session.get(Invoice, invoice_id)
+        assert invoice is not None and invoice.status == InvoiceStatus.SENT
+
+    async def test_cheque_held_by_an_old_link_is_refused(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        payment_id = await _make_payment(db_session)
+        tx = BankTransaction(
+            date=date(2024, 5, 1),
+            amount=Decimal("100.00"),
+            description="REM CHQ",
+            source=BankTransactionSource.IMPORT_OFX,
+            reconciled=True,
+            payment_id=payment_id,
+        )
+        db_session.add(tx)
+        await db_session.commit()
+
+        await self._assert_refused(client, auth_headers, tx.id, "RECONCILED_VIA_PAYMENT")
+
+        assert await db_session.get(Payment, payment_id) is not None
+
+    @pytest.mark.parametrize("closed_year", ["line", "payment"])
+    async def test_closed_year_refuses_without_any_change(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        auth_headers: dict,
+        closed_year: str,
+    ):
+        """The line is dated 1 May, the supplier transfer 14 March: either year blocks."""
+        payment = await _make_supplier_virement_payment(db_session)
+        tx_id = await _statement_line(client, auth_headers, "-200.00")
+        await self._link(client, auth_headers, tx_id, payment.id, "supplier")
+        start, end = (
+            (date(2024, 4, 1), date(2024, 12, 31))
+            if closed_year == "line"
+            else (date(2024, 1, 1), date(2024, 3, 31))
+        )
+        db_session.add(
+            FiscalYear(name="clos", start_date=start, end_date=end, status=FiscalYearStatus.CLOSED)
+        )
+        await db_session.commit()
+
+        await self._assert_refused(client, auth_headers, tx_id, "FISCAL_YEAR_CLOSED")
+
+        await db_session.refresh(payment)
+        assert payment.deposited is True
+        tx = await db_session.get(BankTransaction, tx_id)
+        assert tx is not None and tx.reconciled is True and tx.payment_id == payment.id
+
+    async def test_wrong_supplier_invoice_can_be_corrected(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        await seed_default_rules(db_session)
+        wrong = await _make_supplier_invoice(db_session, number="A-A")
+        right = await _make_supplier_invoice(db_session, number="A-B")
+        tx_id = await _statement_line(client, auth_headers, "-200.00")
+        await self._create(client, auth_headers, tx_id, wrong.id, "supplier")
+        payment = (await db_session.execute(select(Payment))).scalar_one()
+        payment_id = payment.id
+        entries = len(await _payment_entries(db_session))
+        assert entries > 0
+
+        preview = await self._preview(client, auth_headers, tx_id)
+        assert [(p["invoice_type"], p["effect"]) for p in preview["payments"]] == [
+            ("fournisseur", "detached")
+        ]
+        await self._undo(client, auth_headers, tx_id)
+
+        await db_session.refresh(payment)
+        await db_session.refresh(wrong)
+        assert (payment.deposited, payment.deposit_date) == (False, None)
+        assert wrong.status == InvoiceStatus.PAID
+        assert len(await _payment_entries(db_session)) == entries
+
+        cancelled = await client.delete(f"/api/payments/{payment_id}", headers=auth_headers)
+        assert cancelled.status_code in (200, 204)
+        await self._create(client, auth_headers, tx_id, right.id, "supplier")
+        await db_session.refresh(wrong)
+        await db_session.refresh(right)
+        assert wrong.status == InvoiceStatus.SENT
+        assert right.status == InvoiceStatus.PAID
+        assert len(await _payment_entries(db_session)) == entries
+
+    async def test_detached_supplier_transfer_is_signalled_and_can_be_linked_again(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        payment = await _make_supplier_virement_payment(db_session)
+        tx_id = await _statement_line(client, auth_headers, "-200.00")
+        await self._link(client, auth_headers, tx_id, payment.id, "supplier")
+
+        async def unlinked() -> int:
+            signals = await checklist_service.compute_signals(db_session, period="2024-05")
+            return signals["unreconciled"]["unlinked_transfers"]
+
+        assert await unlinked() == 0
+        await self._undo(client, auth_headers, tx_id)
+        assert await unlinked() == 1
+
+        await self._link(client, auth_headers, tx_id, payment.id, "supplier")
+        assert await unlinked() == 0
+
+    async def test_imported_supplier_transfer_detaches_but_stays_uncancellable(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        payment = await _make_supplier_virement_payment(db_session)
+        payment_id = payment.id
+        await _mark_payment_imported(db_session, payment)
+        tx_id = await _statement_line(client, auth_headers, "-200.00")
+        await self._link(client, auth_headers, tx_id, payment_id, "supplier")
+
+        await self._undo(client, auth_headers, tx_id)
+
+        refused = await client.delete(f"/api/payments/{payment_id}", headers=auth_headers)
+        assert refused.status_code == 409
+        assert refused.json()["detail"]["code"] == "PAYMENT_IMPORTED"
+
+    async def test_audit_names_the_payments(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        invoice = await _make_client_invoice(db_session, number="F-A")
+        tx_id = await _statement_line(client, auth_headers, "150.00")
+        await self._create(client, auth_headers, tx_id, invoice.id)
+
+        await self._undo(client, auth_headers, tx_id)
+
+        await db_session.commit()
+        result = await db_session.execute(
+            select(AuditLog).where(AuditLog.action == "bank.transaction.unreconcile")
+        )
+        detail = result.scalar_one().detail
+        assert detail is not None
+        assert detail["payments_deleted"] == ["01/05/2024 · 150,00 € · F-A"]
+        assert "payments_detached" not in detail
+
+    async def test_secretary_is_forbidden(
+        self, client: AsyncClient, db_session: AsyncSession, secretaire_auth_headers: dict
+    ):
+        invoice = await _make_client_invoice(db_session)
+        tx_id = await _statement_line(client, secretaire_auth_headers, "150.00")
+        await self._create(client, secretaire_auth_headers, tx_id, invoice.id)
+
+        url = f"/api/bank/transactions/{tx_id}"
+        preview = await client.get(f"{url}/unreconcile-preview", headers=secretaire_auth_headers)
+        undo = await client.post(f"{url}/unreconcile", headers=secretaire_auth_headers)
+
+        assert preview.status_code == 403
+        assert undo.status_code == 403
+
+    async def test_preview_of_an_unknown_line_is_404(self, client: AsyncClient, auth_headers: dict):
+        r = await client.get(
+            "/api/bank/transactions/999999/unreconcile-preview", headers=auth_headers
+        )
         assert r.status_code == 404
 
 

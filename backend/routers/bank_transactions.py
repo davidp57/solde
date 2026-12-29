@@ -24,6 +24,7 @@ from backend.schemas.bank import (
     BankTransactionDepositMerge,
     BankTransactionRead,
     BankTransactionUpdate,
+    BankUnreconcilePreview,
 )
 from backend.services import bank_service
 from backend.services.audit_labels import describe_target, describe_targets
@@ -257,27 +258,53 @@ async def delete_transaction(
     )
 
 
+@router.get("/transactions/{tx_id}/unreconcile-preview", response_model=BankUnreconcilePreview)
+async def preview_unreconcile_transaction(
+    tx_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: _AccountingAccess,
+) -> BankUnreconcilePreview:
+    """Describe what undoing a reconciliation would touch, or why it is refused."""
+    tx = await bank_service.get_transaction(db, tx_id)
+    if tx is None:
+        raise not_found("Transaction")
+    return await bank_service.preview_unreconcile(db, tx)
+
+
 @router.post("/transactions/{tx_id}/unreconcile", response_model=BankTransactionRead)
 async def unreconcile_transaction(
     tx_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: _AccountingAccess,
 ) -> BankTransactionRead:
-    """Undo a reconciliation and delete the accounting entries it generated."""
+    """Undo a reconciliation, with the entries or the transfers it created."""
     tx = await bank_service.get_transaction(db, tx_id)
     if tx is None:
         raise not_found("Transaction")
+    # Read before the change: a deleted payment can no longer be described.
+    payment_ids = await bank_service.get_transaction_payment_ids(db, tx_id)
+    labels = await describe_targets(db, [("payment", i) for i in payment_ids])
     try:
-        entry_count = await bank_service.unreconcile_transaction(db, tx)
+        outcome = await bank_service.unreconcile_transaction(db, tx)
     except bank_service.UnreconcileError as exc:
         raise conflict(exc.code, str(exc)) from exc
+    detail: dict[str, object] = {
+        "category": tx.detected_category,
+        "entries_deleted": outcome.entries_deleted,
+    }
+    for effect in ("deleted", "detached"):
+        touched = [p for p in outcome.payments if p.effect == effect]
+        if touched:
+            detail[f"payments_{effect}"] = [
+                labels.get(("payment", p.payment_id), p.invoice_number) for p in touched
+            ]
     await record_audit(
         db,
         action=AuditAction.BANK_TRANSACTION_UNRECONCILED,
         actor=current_user,
         target_id=tx_id,
         target_type="bank_transaction",
-        detail={"category": tx.detected_category, "entries_deleted": entry_count},
+        detail=detail,
     )
     return await _serialize_transaction(db, tx)
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from decimal import Decimal
 
@@ -380,7 +381,7 @@ async def _find_cancel_refusal(db: AsyncSession, payment: Payment) -> str | None
         return "FISCAL_YEAR_CLOSED"
     # Checked last: its message points to undoing the import, which only makes
     # sense once nothing else stands in the way.
-    if (await db.execute(select(imported_payment_clause(payment.id)))).scalar_one():
+    if await is_imported_payment(db, payment.id):
         return "PAYMENT_IMPORTED"
     return None
 
@@ -525,15 +526,63 @@ async def _delete_cash_entry_for_payment(db: AsyncSession, payment: Payment) -> 
     await db.flush()
 
 
+async def is_imported_payment(db: AsyncSession, payment_id: int) -> bool:
+    """Tell whether an Excel import that is still applied touched this payment."""
+    return bool((await db.execute(select(imported_payment_clause(payment_id)))).scalar_one())
+
+
+async def delete_payment_and_entries(db: AsyncSession, payment: Payment) -> None:
+    """Delete a payment with its accounting entries and refresh its invoice.
+
+    Applies no rule of its own: the caller has already checked that the payment may
+    go, and has released whatever pointed at it (deposit slip, till, bank line).
+    """
+    from backend.models.accounting_entry import EntrySourceType  # noqa: PLC0415
+    from backend.services.accounting_engine import delete_entries_for_source  # noqa: PLC0415
+
+    invoice_id = payment.invoice_id
+    await delete_entries_for_source(db, EntrySourceType.PAYMENT, payment.id)
+    await db.delete(payment)
+    await db.flush()
+    await _refresh_invoice_status(db, invoice_id)
+    await db.flush()
+
+
+async def restore_unlinked_state(db: AsyncSession, payment: Payment) -> None:
+    """Put a transfer back to what it was before a bank line claimed it.
+
+    That is "not cashed in", except for a payment an applied Excel import touched:
+    undoing the import compares it field by field with the state the import left,
+    which may already be "cashed in". Forcing it to false would block that undo.
+    """
+    payment.deposited = False
+    payment.deposit_date = None
+    result = await db.execute(
+        select(ImportEffect.after_snapshot_json)
+        .where(
+            ImportEffect.entity_type == "payment",
+            ImportEffect.entity_id == payment.id,
+            ImportEffect.status == ImportEffectStatus.APPLIED,
+            ImportEffect.after_snapshot_json.is_not(None),
+        )
+        .order_by(ImportEffect.id.desc())
+        .limit(1)
+    )
+    snapshot_json = result.scalar_one_or_none()
+    if snapshot_json is not None:
+        snapshot = json.loads(snapshot_json)
+        payment.deposited = bool(snapshot.get("deposited"))
+        deposit_date = snapshot.get("deposit_date")
+        payment.deposit_date = date.fromisoformat(deposit_date) if deposit_date else None
+    await db.flush()
+
+
 async def cancel_payment(db: AsyncSession, payment_id: int) -> PaymentCancelPreview:
     """Cancel a payment whose money has not reached or left the bank account yet.
 
     Detaches it from its deposit slip, drops the accounting entries it generated,
     deletes it and refreshes the invoice status. Returns what was done, for audit.
     """
-    from backend.models.accounting_entry import EntrySourceType  # noqa: PLC0415
-    from backend.services.accounting_engine import delete_entries_for_source  # noqa: PLC0415
-
     payment = await _get_payment_orm(db, payment_id)
     if payment is None:
         raise LookupError("Payment not found")
@@ -542,15 +591,10 @@ async def cancel_payment(db: AsyncSession, payment_id: int) -> PaymentCancelPrev
         raise PaymentCancelError(refusal, CANCEL_REFUSAL_MESSAGES[refusal])
 
     outcome = await _build_cancel_preview(db, payment, None)
-    invoice_id = payment.invoice_id
 
     await _detach_from_deposit(db, payment)
     await _delete_cash_entry_for_payment(db, payment)
-    await delete_entries_for_source(db, EntrySourceType.PAYMENT, payment_id)
-    await db.delete(payment)
-    await db.flush()
-    await _refresh_invoice_status(db, invoice_id)
-    await db.flush()
+    await delete_payment_and_entries(db, payment)
     return outcome
 
 
@@ -713,6 +757,10 @@ async def _refresh_invoice_status(db: AsyncSession, invoice_id: int) -> None:
             invoice.status = InvoiceStatus.PAID
         elif paid > 0:
             invoice.status = InvoiceStatus.PARTIAL
-        elif current_status == InvoiceStatus.PAID:
-            # payment deleted — revert to sent if was paid
+        elif current_status in (
+            InvoiceStatus.PAID,
+            InvoiceStatus.PARTIAL,
+            InvoiceStatus.ARCHIVED,
+        ):
+            # last payment deleted — nothing is paid any more, so the invoice is due again
             invoice.status = InvoiceStatus.SENT

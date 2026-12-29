@@ -1,6 +1,6 @@
 # BIZ-279 — Détacher un virement fournisseur de sa ligne bancaire
 
-Status: ⬜ ready
+Status: ✅ done
 Type: feature · P1
 Files: `backend/services/bank_service.py`, `frontend/src/views/BankView.vue`, `frontend/src/i18n/fr.ts`, `docs/user/manuel.md`, `tests/unit/test_bank_service.py`, `tests/integration/test_bank_api.py`
 Depends on: BIZ-276, BIZ-277, PR #193 mergée
@@ -14,8 +14,8 @@ Depends on: BIZ-276, BIZ-277, PR #193 mergée
 
 ## Acceptance criteria
 
-- [ ] Test rouge avant correctif : virement lié à la facture A → défait → annulé → la ligne est rapprochée avec la facture B. A est de nouveau à régler, B est payée.
-- [ ] Un virement détaché peut être lié de nouveau avec **Lier à un règlement existant**.
-- [ ] Un virement détaché compte dans le signal des virements fournisseur non liés au relevé (PR #193).
-- [ ] Un virement importé d'Excel se détache, mais son annulation reste refusée (`PAYMENT_IMPORTED`).
-- [ ] Refus sans aucune modification si l'exercice est clôturé.
+- [x] Test rouge avant correctif : virement lié à la facture A → défait → annulé → la ligne est rapprochée avec la facture B. A est de nouveau à régler, B est payée.
+- [x] Un virement détaché peut être lié de nouveau avec **Lier à un règlement existant**.
+- [x] Un virement détaché compte dans le signal des virements fournisseur non liés au relevé (PR #193).
+- [x] Un virement importé d'Excel se détache, mais son annulation reste refusée (`PAYMENT_IMPORTED`).
+- [x] Refus sans aucune modification si l'exercice est clôturé.

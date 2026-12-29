@@ -994,6 +994,11 @@
       :transaction="mergeDepositTransaction"
       @saved="loadAll"
     />
+    <BankUnreconcileDialog
+      v-model:visible="unreconcileDialogVisible"
+      :transaction="unreconcileDialogTransaction"
+      @unreconciled="onUnreconciled"
+    />
     <BankNewDepositDialog
       v-model:visible="depositDialogVisible"
       :payments="undepositedPayments"
@@ -1082,6 +1087,7 @@ import BankLinkClientPaymentDialog from '../components/bank/BankLinkClientPaymen
 import BankSupplierPaymentDialog from '../components/bank/BankSupplierPaymentDialog.vue'
 import BankLinkSupplierPaymentDialog from '../components/bank/BankLinkSupplierPaymentDialog.vue'
 import BankMergeDepositDialog from '../components/bank/BankMergeDepositDialog.vue'
+import BankUnreconcileDialog from '../components/bank/BankUnreconcileDialog.vue'
 import BankNewDepositDialog from '../components/bank/BankNewDepositDialog.vue'
 import BankPendingDepositsPanel from '../components/bank/BankPendingDepositsPanel.vue'
 import AppMobileCardList from '../components/ui/AppMobileCardList.vue'
@@ -1096,7 +1102,6 @@ import {
   listTransactionsWithCount,
   updateTransaction,
   deleteTransaction,
-  unreconcileTransaction,
   canDeleteTransaction,
   reconcileTransactionsBulk,
   type BankTransaction,
@@ -1191,6 +1196,7 @@ const existingClientPaymentDialogVisible = ref(false)
 const supplierPaymentDialogVisible = ref(false)
 const existingSupplierPaymentDialogVisible = ref(false)
 const mergeDepositDialogVisible = ref(false)
+const unreconcileDialogVisible = ref(false)
 
 // Edit/delete state for manual transactions
 const editTransactionDialogVisible = ref(false)
@@ -1230,43 +1236,14 @@ async function deleteTx(tx: BankTransaction): Promise<void> {
   })
 }
 
-//: Refusal codes of POST /transactions/{id}/unreconcile, mapped to their i18n key.
-const unreconcileErrorMessages: Record<string, string> = {
-  NOT_RECONCILED: 'bank.unreconcile_error_not_reconciled',
-  RECONCILED_VIA_PAYMENT: 'bank.unreconcile_error_payment',
-  RECONCILED_VIA_DEPOSIT: 'bank.unreconcile_error_deposit',
-  FISCAL_YEAR_CLOSED: 'bank.unreconcile_error_fiscal_year_closed',
+function openUnreconcileDialog(tx: BankTransaction): void {
+  unreconcileDialogTransaction.value = tx
+  unreconcileDialogVisible.value = true
 }
 
-function unreconcileErrorSummary(err: unknown): string {
-  const code = (
-    err as { response?: { data?: { detail?: { code?: string } } } }
-  )?.response?.data?.detail?.code
-  const key = code ? unreconcileErrorMessages[code] : undefined
-  return key ? t(key) : getErrorDetail(err, t('common.error.unknown'))
-}
-
-// The interface stays optimistic: only "is it reconciled" gates the action, and the
-// server arbitrates the payment / deposit / closed-year cases. Rebuilding that
-// reasoning here would let the two drift apart.
-async function unreconcileTx(tx: BankTransaction): Promise<void> {
-  confirm.require({
-    message: t('bank.unreconcile_confirm'),
-    header: t('bank.unreconcile_transaction'),
-    icon: 'pi pi-exclamation-triangle',
-    acceptLabel: t('bank.unreconcile_transaction'),
-    rejectLabel: t('common.cancel'),
-    accept: async () => {
-      try {
-        const updated = await unreconcileTransaction(tx.id)
-        const original = transactions.value.find((t) => t.id === tx.id)
-        if (original) Object.assign(original, updated)
-        toast.add({ severity: 'success', summary: t('bank.transaction_unreconciled'), life: 2500 })
-      } catch (err: unknown) {
-        toast.add({ severity: 'warn', summary: unreconcileErrorSummary(err), life: 6000 })
-      }
-    },
-  })
+function onUnreconciled(updated: BankTransaction): void {
+  const original = transactions.value.find((tx) => tx.id === updated.id)
+  if (original) Object.assign(original, updated)
 }
 
 // Selected transactions for dialogs
@@ -1275,6 +1252,7 @@ const existingClientPaymentTransaction = ref<BankTransaction | null>(null)
 const supplierPaymentTransaction = ref<BankTransaction | null>(null)
 const existingSupplierPaymentTransaction = ref<BankTransaction | null>(null)
 const mergeDepositTransaction = ref<BankTransaction | null>(null)
+const unreconcileDialogTransaction = ref<BankTransaction | null>(null)
 
 const sourceOptions = [
   { label: t('bank.sources.manual'), value: 'manual' },
@@ -1519,7 +1497,7 @@ function txMenuItems(tx: BankTransaction): MenuItem[] {
   const items: MenuItem[] = rest.map((a) => ({ label: a.label, icon: a.icon, command: a.command }))
   if (tx.reconciled) {
     if (items.length) items.push({ separator: true })
-    items.push({ label: t('bank.unreconcile_transaction'), icon: 'pi pi-undo', command: () => unreconcileTx(tx) })
+    items.push({ label: t('bank.unreconcile_transaction'), icon: 'pi pi-undo', command: () => openUnreconcileDialog(tx) })
   }
   if (canDeleteTransaction(tx)) {
     if (items.length) items.push({ separator: true })

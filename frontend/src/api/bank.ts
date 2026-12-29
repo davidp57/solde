@@ -188,6 +188,37 @@ export async function deleteTransaction(id: number): Promise<void> {
   await apiClient.delete(`/api/bank/transactions/${id}`)
 }
 
+/** What undoing a reconciliation does to one payment held by the bank line. */
+export interface UnreconcilePaymentEffect {
+  payment_id: number
+  invoice_number: string
+  invoice_type: 'client' | 'fournisseur'
+  amount: string
+  effect: 'deleted' | 'detached'
+}
+
+export type UnreconcileReason =
+  | 'NOT_RECONCILED'
+  | 'RECONCILED_VIA_PAYMENT'
+  | 'RECONCILED_VIA_DEPOSIT'
+  | 'FISCAL_YEAR_CLOSED'
+
+export interface BankUnreconcilePreview {
+  transaction_id: number
+  can_unreconcile: boolean
+  reason_code: UnreconcileReason | null
+  payments: UnreconcilePaymentEffect[]
+  entries_deleted: number
+}
+
+/** Accountant and admin — report whether a reconciliation can be undone and what it would touch. */
+export async function getUnreconcilePreview(id: number): Promise<BankUnreconcilePreview> {
+  const response = await apiClient.get<BankUnreconcilePreview>(
+    `/api/bank/transactions/${id}/unreconcile-preview`,
+  )
+  return response.data
+}
+
 export async function unreconcileTransaction(id: number): Promise<BankTransaction> {
   const response = await apiClient.post<BankTransaction>(
     `/api/bank/transactions/${id}/unreconcile`,
