@@ -171,7 +171,7 @@ async def delete_payment(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: _CancelAccess,
 ) -> None:
-    """Cancel a client payment that has not reached the bank account yet."""
+    """Cancel a payment whose money has not reached or left the bank account yet."""
     payment = await payment_service.get_payment(db, payment_id)
     if payment is None:
         raise not_found("Payment")
