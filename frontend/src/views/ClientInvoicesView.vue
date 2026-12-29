@@ -1064,7 +1064,7 @@ async function loadInvoices() {
     } else {
       invoices.value = all
     }
-    openInvoiceFromQuery()
+    void openInvoiceFromQuery()
   } finally {
     loading.value = false
   }
@@ -1078,18 +1078,32 @@ async function refreshInvoicesData() {
   await Promise.all([loadInvoices(), loadReceivablesSnapshot()])
 }
 
-function openInvoiceFromQuery() {
+/**
+ * Open the invoice named by `?invoiceId=`, then drop the parameter.
+ *
+ * The invoice is fetched when the loaded list does not hold it: the list is filtered by
+ * fiscal year, and a payment of one year can settle an invoice of the previous one.
+ */
+async function openInvoiceFromQuery(): Promise<void> {
   const rawInvoiceId = Array.isArray(route.query.invoiceId)
     ? route.query.invoiceId[0]
     : route.query.invoiceId
   const invoiceId = Number(rawInvoiceId)
   if (!invoiceId) return
-  const invoice = invoices.value.find((candidate) => candidate.id === invoiceId)
-  if (!invoice) return
-  openEditDialog(invoice)
   const nextQuery = { ...route.query }
   delete nextQuery.invoiceId
   void router.replace({ name: 'invoices-client', query: nextQuery })
+  let invoice = invoices.value.find((candidate) => candidate.id === invoiceId)
+  if (!invoice) {
+    try {
+      invoice = await getInvoiceApi(invoiceId)
+    } catch (err: unknown) {
+      toast.add({ severity: 'error', summary: getErrorDetail(err, t('common.error.unknown')), life: 5000 })
+      return
+    }
+    if (invoice.type !== 'client') return
+  }
+  openEditDialog(invoice)
 }
 
 async function loadContacts() {
@@ -1360,7 +1374,7 @@ watch(
 watch(
   () => route.query.invoiceId,
   () => {
-    openInvoiceFromQuery()
+    void openInvoiceFromQuery()
   },
 )
 

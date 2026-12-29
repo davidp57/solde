@@ -17,6 +17,7 @@ from backend.routers.auth import require_role
 from backend.routers.bank_transactions import _serialize_transaction
 from backend.schemas.bank import (
     BankImportDuplicate,
+    BankImportPendingDeposit,
     BankImportResult,
     BankTransactionCreate,
     BankTransactionRead,
@@ -75,6 +76,7 @@ async def _import_rows(
     """
     created: list[BankTransactionRead] = []
     duplicates: list[BankImportDuplicate] = []
+    pending_deposits: list[BankImportPendingDeposit] = []
     skipped = 0
     merged = 0
 
@@ -130,13 +132,27 @@ async def _import_rows(
                     existing=await _serialize_transaction(db, twin),
                 )
             )
+        # A deposit the merge above could not attach to its slip (slip out of both
+        # date windows, or several of the same amount): the account now counts it
+        # twice, so say so instead of leaving a silent duplicate.
+        waiting = await bank_service.find_waiting_slip_lines(db, tx)
+        if waiting:
+            pending_deposits.append(
+                BankImportPendingDeposit(
+                    imported=serialized,
+                    candidates=[await _serialize_transaction(db, w) for w in waiting],
+                )
+            )
     if duplicates:
         logger.info("Probable duplicates reported after import: %d", len(duplicates))
+    if pending_deposits:
+        logger.info("Unmerged deposits reported after import: %d", len(pending_deposits))
     return BankImportResult(
         created=created,
         skipped=skipped,
         merged=merged,
         duplicates=duplicates,
+        pending_deposits=pending_deposits,
     )
 
 
@@ -173,6 +189,7 @@ async def import_csv(
             "count": len(result.created),
             "skipped": result.skipped,
             "duplicates": len(result.duplicates),
+            "pending_deposits": len(result.pending_deposits),
         },
     )
     return result
@@ -213,6 +230,7 @@ async def import_ofx(
             "count": len(result.created),
             "skipped": result.skipped,
             "duplicates": len(result.duplicates),
+            "pending_deposits": len(result.pending_deposits),
         },
     )
     return result
@@ -245,6 +263,7 @@ async def import_qif(
             "count": len(result.created),
             "skipped": result.skipped,
             "duplicates": len(result.duplicates),
+            "pending_deposits": len(result.pending_deposits),
         },
     )
     return result

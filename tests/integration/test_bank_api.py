@@ -21,6 +21,8 @@ from backend.models.bank import (
     BankTransaction,
     BankTransactionCategory,
     BankTransactionSource,
+    Deposit,
+    DepositType,
 )
 from backend.models.cash import CashEntrySource, CashMovementType, CashRegister
 from backend.models.contact import Contact, ContactType
@@ -2187,3 +2189,182 @@ async def test_deposit_merge_candidates_not_found(
         "/api/bank/transactions/999999/deposit-merge-candidates", headers=auth_headers
     )
     assert response.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# DEPOSIT-LATE — slips carried to the bank long after their own date
+# ---------------------------------------------------------------------------
+
+
+class TestLateDeposit:
+    """The real case: slip #14 made up on 26/10, confirmed on 17/11, credited on 18/11."""
+
+    _OFX = """<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS>
+<CURDEF>EUR</CURDEF><BANKACCTFROM><ACCTID>00023135701</ACCTID></BANKACCTFROM>
+<BANKTRANLIST>
+<STMTTRN><TRNTYPE>CREDIT</TRNTYPE><DTPOSTED>20261118</DTPOSTED>
+<TRNAMT>76.00</TRNAMT><FITID>N1483110</FITID><NAME>REM CHQ N1483110</NAME></STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>"""
+
+    async def _provisional_line(
+        self,
+        db: AsyncSession,
+        *,
+        confirmed_on: date | None,
+        reconciled: bool = False,
+    ) -> int:
+        """The line confirm_deposit writes for slip #14, dated from the slip."""
+        deposit = Deposit(
+            date=date(2026, 10, 26),
+            type=DepositType.CHEQUES,
+            total_amount=Decimal("76.00"),
+            confirmed=True,
+            confirmed_date=confirmed_on,
+        )
+        db.add(deposit)
+        await db.flush()
+        tx = BankTransaction(
+            date=date(2026, 10, 26),
+            amount=Decimal("76.00"),
+            reference=f"DEP-CHQ-{deposit.id}",
+            description=f"Remise de chèques (bordereau #{deposit.id})",
+            detected_category=BankTransactionCategory.CHEQUE_DEPOSIT,
+            balance_after=Decimal("0"),
+            source=BankTransactionSource.MANUAL,
+            reconciled=reconciled,
+        )
+        db.add(tx)
+        await db.commit()
+        await db.refresh(tx)
+        return tx.id
+
+    async def _import(self, client: AsyncClient, headers: dict) -> dict:
+        r = await client.post(
+            "/api/bank/transactions/import-ofx", json={"content": self._OFX}, headers=headers
+        )
+        assert r.status_code == 201
+        return r.json()
+
+    async def test_import_merges_on_the_confirmation_date(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        provisional_id = await self._provisional_line(db_session, confirmed_on=date(2026, 11, 17))
+
+        body = await self._import(client, auth_headers)
+
+        assert body["merged"] == 1
+        assert body["created"] == []
+        assert body["pending_deposits"] == []
+        tx = await db_session.get(BankTransaction, provisional_id)
+        assert tx is not None
+        await db_session.refresh(tx)
+        assert tx.reconciled is True
+        assert tx.date == date(2026, 11, 18)
+
+    async def test_import_reports_a_deposit_it_could_not_merge(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        """Confirmation date unknown: no merge, but no silent duplicate either."""
+        provisional_id = await self._provisional_line(db_session, confirmed_on=None)
+
+        body = await self._import(client, auth_headers)
+
+        assert body["merged"] == 0
+        assert len(body["created"]) == 1
+        assert len(body["pending_deposits"]) == 1
+        pending = body["pending_deposits"][0]
+        assert pending["imported"]["id"] == body["created"][0]["id"]
+        assert [c["id"] for c in pending["candidates"]] == [provisional_id]
+
+    async def test_import_reports_nothing_without_a_waiting_slip(
+        self, client: AsyncClient, auth_headers: dict
+    ):
+        body = await self._import(client, auth_headers)
+
+        assert len(body["created"]) == 1
+        assert body["pending_deposits"] == []
+
+    async def test_provisional_line_is_flagged(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        provisional_id = await self._provisional_line(db_session, confirmed_on=None)
+
+        r = await client.get("/api/bank/transactions", headers=auth_headers)
+
+        flags = {row["id"]: row["provisional_deposit"] for row in r.json()}
+        assert flags[provisional_id] is True
+
+    async def test_bulk_reconcile_refuses_a_provisional_line(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        provisional_id = await self._provisional_line(db_session, confirmed_on=None)
+
+        r = await client.post(
+            "/api/bank/transactions/reconcile-bulk",
+            json={"ids": [provisional_id]},
+            headers=auth_headers,
+        )
+
+        assert r.status_code == 409
+        assert r.json()["detail"]["code"] == "PROVISIONAL_DEPOSIT_LINE"
+        tx = await db_session.get(BankTransaction, provisional_id)
+        assert tx is not None
+        await db_session.refresh(tx)
+        assert tx.reconciled is False
+
+    async def test_update_refuses_to_reconcile_a_provisional_line(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        provisional_id = await self._provisional_line(db_session, confirmed_on=None)
+
+        r = await client.put(
+            f"/api/bank/transactions/{provisional_id}",
+            json={"reconciled": True},
+            headers=auth_headers,
+        )
+
+        assert r.status_code == 409
+        assert r.json()["detail"]["code"] == "PROVISIONAL_DEPOSIT_LINE"
+
+    async def test_hand_reconciled_line_is_repaired_by_a_merge(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        """The trapped prod state: reconciled by the button, then the statement arrives."""
+        provisional_id = await self._provisional_line(
+            db_session, confirmed_on=None, reconciled=True
+        )
+        body = await self._import(client, auth_headers)
+        statement_id = body["created"][0]["id"]
+        assert [c["id"] for c in body["pending_deposits"][0]["candidates"]] == [provisional_id]
+
+        candidates = await client.get(
+            f"/api/bank/transactions/{statement_id}/deposit-merge-candidates",
+            headers=auth_headers,
+        )
+        assert [c["id"] for c in candidates.json()] == [provisional_id]
+
+        merged = await client.post(
+            f"/api/bank/transactions/{statement_id}/merge-deposit",
+            json={"provisional_tx_id": provisional_id},
+            headers=auth_headers,
+        )
+
+        assert merged.status_code == 200
+        assert merged.json()["id"] == provisional_id
+        assert merged.json()["reconciled"] is True
+        assert merged.json()["provisional_deposit"] is False
+        assert await db_session.get(BankTransaction, statement_id) is None
+
+    async def test_hand_reconciled_line_can_be_unreconciled(
+        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict
+    ):
+        provisional_id = await self._provisional_line(
+            db_session, confirmed_on=None, reconciled=True
+        )
+
+        r = await client.post(
+            f"/api/bank/transactions/{provisional_id}/unreconcile", headers=auth_headers
+        )
+
+        assert r.status_code == 200
+        assert r.json()["reconciled"] is False

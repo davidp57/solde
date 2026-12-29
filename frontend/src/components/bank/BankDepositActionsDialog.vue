@@ -24,21 +24,16 @@
             <p class="app-dialog-section__copy">{{ t('bank.deposit_actions_cheques_hint') }}</p>
           </div>
           <Message v-if="loadingPayments" severity="secondary">{{ t('common.loading') }}</Message>
-          <div v-else-if="paymentRows.length > 0" class="app-dialog-list">
+          <!-- One row and one checkbox per cheque: a cheque settling several
+               invoices stays on the slip whole, or leaves it whole. -->
+          <div v-else-if="chequeGroups.length > 0" class="app-dialog-list">
             <label
-              v-for="row in paymentRows"
-              :key="row.id"
+              v-for="group in chequeGroups"
+              :key="group.key"
               class="app-dialog-list__item bank-payment-option"
             >
-              <Checkbox v-model="selectedIds" :value="row.id" />
-              <span class="app-dialog-list__meta">
-                <span class="app-dialog-list__title">
-                  {{ formatDisplayDate(row.date) }} — {{ formatAmount(row.amount) }}
-                </span>
-                <span class="app-dialog-list__caption">
-                  {{ row.cheque_number ? t('bank.deposit_actions_cheque_num', { n: row.cheque_number }) : t(`payments.methods.${row.method}`) }}
-                </span>
-              </span>
+              <Checkbox v-model="selectedKeys" :value="group.key" />
+              <BankChequeGroupLabel :group="group" />
             </label>
           </div>
           <Message v-else severity="warn">{{ t('bank.deposit_empty') }}</Message>
@@ -165,6 +160,8 @@ import {
   type DenominationLine,
 } from '@/api/bank'
 import { listPayments, type Payment } from '@/api/payments'
+import BankChequeGroupLabel from './BankChequeGroupLabel.vue'
+import { groupCheques, paymentIdsOfCheques } from '@/utils/cheques'
 import { formatDisplayDate } from '@/utils/format'
 import { getErrorDetail } from '@/utils/errorUtils'
 
@@ -187,7 +184,10 @@ const toast = useToast()
 // --- cheques state ---
 const loadingPayments = ref(false)
 const allPayments = ref<Payment[]>([])
-const selectedIds = ref<number[]>([...props.deposit.payment_ids])
+/** Every payment id returned by the load, before the client/free filter. */
+const loadedIds = ref<Set<number>>(new Set())
+/** Keys of the ticked cheques (see utils/cheques) — never single payments. */
+const selectedKeys = ref<string[]>([])
 
 // --- espèces state ---
 interface EspForm {
@@ -216,20 +216,30 @@ watch(
   async (vis) => {
     if (!vis) return
     // Reset form from current deposit
-    selectedIds.value = [...props.deposit.payment_ids]
+    selectedKeys.value = []
     espForm.value = {
       denominations: parseDenominations(props.deposit.denomination_details),
     }
     if (props.deposit.type !== 'cheques') return
     loadingPayments.value = true
     try {
-      // Load all cheque payments that are either in this deposit or still free
+      // Load all cheque payments, then keep the client ones (same rule as « Nouveau
+      // bordereau ») that are either in this deposit or still free. The client filter
+      // runs here, not as an API parameter: a supplier cheque an older slip still
+      // holds must be loaded, so that it is dropped on save instead of being kept
+      // as a payment missing from the list (see selectedIds).
       const all = await listPayments({ method: 'cheque', limit: 1000 })
+      loadedIds.value = new Set(all.map((p) => p.id))
       allPayments.value = all.filter(
         (p) =>
-          props.deposit.payment_ids.includes(p.id) ||
-          (!p.deposited && !p.in_deposit),
+          p.invoice_type === 'client' &&
+          (props.deposit.payment_ids.includes(p.id) || (!p.deposited && !p.in_deposit)),
       )
+      // A cheque is ticked when the slip holds any of its payments: one the slip
+      // only holds in part (older data) is completed on save.
+      selectedKeys.value = chequeGroups.value
+        .filter((g) => g.paymentIds.some((id) => props.deposit.payment_ids.includes(id)))
+        .map((g) => g.key)
     } finally {
       loadingPayments.value = false
     }
@@ -237,17 +247,23 @@ watch(
   { immediate: true },
 )
 
-const paymentRows = computed(() => {
-  // Show only payments that are currently in this deposit (may have been removed by user)
-  // plus free cheque payments
-  return allPayments.value
+// Payments currently in this deposit (the user may untick them) plus free cheques.
+const chequeGroups = computed(() => groupCheques(allPayments.value))
+
+// A payment of the slip missing from the loaded list (beyond its limit) cannot be
+// unticked here: it stays on the slip rather than being dropped silently on save.
+const selectedIds = computed(() => {
+  const unseen = loadingPayments.value
+    ? []
+    : props.deposit.payment_ids.filter((id) => !loadedIds.value.has(id))
+  return [...paymentIdsOfCheques(chequeGroups.value, selectedKeys.value), ...unseen]
 })
 
-const selectedTotal = computed(() => {
-  return allPayments.value
-    .filter((p) => selectedIds.value.includes(p.id))
-    .reduce((sum, p) => sum + parseFloat(p.amount), 0)
-})
+const selectedTotal = computed(() =>
+  chequeGroups.value
+    .filter((g) => selectedKeys.value.includes(g.key))
+    .reduce((sum, g) => sum + g.total, 0),
+)
 
 /** Sum of valid denomination lines (value × count). Zero when no lines are set. */
 const denominationTotal = computed(() =>

@@ -77,6 +77,7 @@ async def list_deposits(
                 confirmed=d.confirmed,
                 confirmed_date=d.confirmed_date,
                 payment_ids=pids,
+                cheque_count=await bank_service.count_deposit_cheques(db, d.id),
             )
         )
     return result
@@ -90,6 +91,8 @@ async def create_deposit(
 ) -> DepositRead:
     try:
         deposit = await bank_service.create_deposit(db, payload)
+    except bank_service.DepositSelectionError as exc:
+        raise unprocessable(exc.code, str(exc)) from exc
     except ValueError as exc:
         raise unprocessable("BANK_DEPOSIT_INVALID", str(exc)) from exc
     pids = await bank_service.get_deposit_payment_ids(db, deposit.id)
@@ -116,6 +119,7 @@ async def create_deposit(
         confirmed=deposit.confirmed,
         confirmed_date=deposit.confirmed_date,
         payment_ids=pids,
+        cheque_count=await bank_service.count_deposit_cheques(db, deposit.id),
     )
 
 
@@ -151,6 +155,7 @@ async def confirm_deposit(
         confirmed=deposit.confirmed,
         confirmed_date=deposit.confirmed_date,
         payment_ids=pids,
+        cheque_count=await bank_service.count_deposit_cheques(db, deposit.id),
     )
 
 
@@ -175,6 +180,7 @@ async def get_deposit(
         confirmed=deposit.confirmed,
         confirmed_date=deposit.confirmed_date,
         payment_ids=pids,
+        cheque_count=await bank_service.count_deposit_cheques(db, deposit.id),
     )
 
 
@@ -187,6 +193,8 @@ async def update_deposit(
 ) -> DepositRead:
     try:
         deposit = await bank_service.update_deposit(db, deposit_id, payload)
+    except bank_service.DepositSelectionError as exc:
+        raise unprocessable(exc.code, str(exc)) from exc
     except LookupError as exc:
         raise api_error(status.HTTP_404_NOT_FOUND, "DEPOSIT_NOT_FOUND", str(exc)) from exc
     except ValueError as exc:
@@ -215,6 +223,7 @@ async def update_deposit(
         confirmed=deposit.confirmed,
         confirmed_date=deposit.confirmed_date,
         payment_ids=pids,
+        cheque_count=await bank_service.count_deposit_cheques(db, deposit.id),
     )
 
 

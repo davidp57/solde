@@ -43,6 +43,11 @@ export interface BankTransaction {
   payment_ids: number[]
   /** The category drives entries already generated (direct reconciliation): not editable. */
   category_locked: boolean
+  /**
+   * Line created by confirming a deposit slip, waiting for its statement row: it is
+   * reconciled by attaching that row to it, never on its own.
+   */
+  provisional_deposit: boolean
 }
 
 export interface BankTransactionClientPaymentAllocation {
@@ -91,6 +96,8 @@ export interface Deposit {
   confirmed: boolean
   confirmed_date: string | null
   payment_ids: number[]
+  /** Distinct cheques on the slip — one cheque may settle several invoices. */
+  cheque_count: number
 }
 
 export interface DenominationLine {
@@ -199,6 +206,12 @@ export interface BankImportDuplicate {
   existing: BankTransaction
 }
 
+/** An imported deposit row the automatic merge left unattached to its waiting slip line. */
+export interface BankImportPendingDeposit {
+  imported: BankTransaction
+  candidates: BankTransaction[]
+}
+
 export interface BankImportResult {
   created: BankTransaction[]
   skipped: number
@@ -206,6 +219,8 @@ export interface BankImportResult {
   merged: number
   /** Imported rows that look like an equivalent of something already recorded. */
   duplicates: BankImportDuplicate[]
+  /** Deposit rows that still have to be attached to a slip by hand. */
+  pending_deposits: BankImportPendingDeposit[]
 }
 
 /** Sources whose transactions may be deleted — mirrors `DELETABLE_SOURCES` server-side. */

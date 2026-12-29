@@ -62,6 +62,7 @@ def _serialize_transaction_with_payment_ids(
         update={
             "payment_ids": payment_ids,
             "category_locked": bank_service.is_category_locked(tx, payment_ids),
+            "provisional_deposit": bank_service.is_provisional_deposit_line(tx),
         }
     )
 
@@ -213,6 +214,11 @@ async def update_transaction(
             "A reconciled transaction's date, amount, account or category cannot be "
             "edited; unreconcile it first",
         )
+    if payload.reconciled and not tx.reconciled:
+        try:
+            bank_service.ensure_reconcilable(tx)
+        except bank_service.ReconcileError as exc:
+            raise conflict(exc.code, str(exc)) from exc
     updated = await bank_service.update_transaction(db, tx, payload)
     await record_audit(
         db,
@@ -287,7 +293,10 @@ async def reconcile_transactions_bulk(
     # journal must say which ones — a bare count cannot be traced back.
     pending_ids = await bank_service.list_unreconciled_transaction_ids(db, payload.ids)
     labels = await describe_targets(db, [("bank_transaction", i) for i in pending_ids])
-    count = await bank_service.reconcile_transactions_bulk(db, ids=payload.ids)
+    try:
+        count = await bank_service.reconcile_transactions_bulk(db, ids=payload.ids)
+    except bank_service.ReconcileError as exc:
+        raise conflict(exc.code, str(exc)) from exc
     await record_audit(
         db,
         action=AuditAction.BANK_TRANSACTION_BULK_RECONCILED,

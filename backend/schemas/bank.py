@@ -41,6 +41,9 @@ class BankTransactionRead(BaseModel):
     payment_ids: list[int] = Field(default_factory=list)
     #: True when the category drives entries already generated (direct reconciliation).
     category_locked: bool = False
+    #: True for the line a confirmed slip created, waiting for its statement row: it is
+    #: reconciled by merging, never on its own (see is_provisional_deposit_line).
+    provisional_deposit: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -52,10 +55,19 @@ class BankImportDuplicate(BaseModel):
     existing: BankTransactionRead
 
 
+class BankImportPendingDeposit(BaseModel):
+    """An imported deposit row left unmerged while a provisional slip line waits for it."""
+
+    imported: BankTransactionRead
+    candidates: list[BankTransactionRead]
+
+
 class BankImportResult(BaseModel):
     created: list[BankTransactionRead]
     skipped: int
     duplicates: list[BankImportDuplicate] = Field(default_factory=list)
+    #: Deposit rows the automatic merge could not attach to a slip (no single match).
+    pending_deposits: list[BankImportPendingDeposit] = Field(default_factory=list)
     #: Statement rows folded into a provisional deposit transaction created by Solde.
     merged: int = 0
 
@@ -192,6 +204,8 @@ class DepositRead(BaseModel):
     confirmed: bool
     confirmed_date: _Date | None
     payment_ids: list[int] = []
+    #: Distinct cheques on the slip — one cheque may settle several invoices (payments).
+    cheque_count: int = 0
 
     model_config = {"from_attributes": True}
 
