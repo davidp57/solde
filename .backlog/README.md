@@ -51,6 +51,8 @@ générateur). Les artefacts sont créés à `⬜ ready`. Convention détaillée
 | [CHEQUE-UNIQUE](CHEQUE-UNIQUE/PRD.md) — un chèque qui règle plusieurs factures compte pour un seul chèque (comptages, bordereau insécable) ; lien « Vérifier la sauvegarde » de la checklist (BIZ-271→273) | ✅ |
 | [DEPOSIT-CLEANUP](DEPOSIT-CLEANUP/PRD.md) — bordereaux de chèques : colonne « Chèques » au lieu des règlements ; seuls les chèques client vont sur un bordereau (BIZ-274→275) | ✅ |
 | [BACKUP-MIRROR](BACKUP-MIRROR/PRD.md) — sauvegarde nocturne : un refus passager de Microsoft Graph pendant le miroir des PDF ne la fait plus échouer (TEC-265/266) | ⬜ |
+| [UNRECONCILE-PAY](UNRECONCILE-PAY/PRD.md) — défaire depuis la Banque un rapprochement client tenu par un règlement (BIZ-276/277) | ⬜ |
+| [SUPPLIER-ATTACH](SUPPLIER-ATTACH/PRD.md) — joindre un fichier dès la saisie d'une facture fournisseur (BIZ-278) | ⬜ |
 
 ## Lots archivés
 
