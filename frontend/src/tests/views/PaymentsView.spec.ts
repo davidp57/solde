@@ -701,6 +701,30 @@ describe('PaymentsView', () => {
     await flushView()
 
     expect(wrapper.text()).toContain('payments.cancel_refused.PAYMENT_DEPOSITED')
+    expect(wrapper.text()).not.toContain('_TRANSFER')
     expect(wrapper.find('[data-testid="payment-cancel-confirm"]').exists()).toBe(false)
+  })
+
+  it.each([
+    ['client', 'PAYMENT_DEPOSITED_CLIENT_TRANSFER'],
+    ['fournisseur', 'PAYMENT_DEPOSITED_SUPPLIER_TRANSFER'],
+  ] as const)('points a cashed-in %s transfer to the Bank screen', async (invoiceType, key) => {
+    mockListPaymentsWithCount.mockResolvedValue({
+      items: [{ ...paymentFixture, method: 'virement', invoice_type: invoiceType }],
+      total: 1,
+    })
+    mockCancelPreview.mockResolvedValue({
+      ...cancelPreviewFixture,
+      can_cancel: false,
+      reason_code: 'PAYMENT_DEPOSITED',
+    })
+
+    const wrapper = mountView()
+    await flushView()
+
+    await wrapper.get('[title="payments.cancel_action"]').trigger('click')
+    await flushView()
+
+    expect(wrapper.text()).toContain(`payments.cancel_refused.${key}`)
   })
 })
